@@ -1,5 +1,7 @@
 # Camera-list freshness — issue #10
 
+> **Superseded (v1.4.0):** the camera page now reads the `cameras` table in Supabase, not `api.huna.pt/urllinks.json` (see [camera sign-in](camera-sign-in.md)). The request still uses `cache: 'no-store'`, and `npm run test:browser:cache` now checks it against the table endpoint. It sends the sign-in token, so the browser makes a CORS preflight. The notes below describe the earlier setup.
+
 ## Sources and update contract
 
 `Cam4.vue` loads `https://api.huna.pt/urllinks.json`, not `links3.json` and not the repository-root backup. API data and frontend releases are separate operations. Before changing data, the API operator must identify the deployed file behind this URL; a repository edit is not proof of publication. Compare an operator-provided changed title/identity with the endpoint and rendered card without recording entire payloads or stream URLs.

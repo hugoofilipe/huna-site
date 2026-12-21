@@ -66,3 +66,18 @@ test('caller cancellation settles promptly and aborts the underlying request', a
   assert.equal(signal.aborted, true)
   await assert.rejects(loadCameraLinks(url, { signal: controller.signal, fetchImpl: async () => response(fixtureB) }), /cancelled/)
 })
+
+test('a signed-in source supplies the URL and headers inside the same deadline', async () => {
+  const headers = { apikey: 'key', Authorization: 'Bearer token' }
+  const result = await loadCameraLinks(async () => ({ url: 'https://p.supabase.co/rest/v1/cameras?q', headers }), {
+    fetchImpl: async (requested, options) => {
+      assert.equal(requested, 'https://p.supabase.co/rest/v1/cameras?q')
+      assert.equal(options.cache, 'no-store')
+      assert.deepEqual(options.headers, headers)
+      return response(fixtureB)
+    }
+  })
+  assert.deepEqual(result, fixtureB)
+  await assert.rejects(loadCameraLinks(async () => { throw new Error('not_signed_in') }, { fetchImpl: () => assert.fail('no fetch without a session') }), /not_signed_in/)
+  await assert.rejects(loadCameraLinks(() => new Promise(() => {}), { timeoutMs: 5, fetchImpl: () => assert.fail('never reached') }), /timed out/)
+})

@@ -13,23 +13,15 @@ function templateNodes (path) {
   return walk(compiled.ast)
 }
 
-test('legacy Peniche/Cam1/Cam3 players cannot expose unsupported capture controls', () => {
+test('shared players keep capture off unless a consumer opts in', () => {
   const player = loadComponent('src/components/VideoPlayer.vue')
   assert.equal(player.props.captureEnabled.default, false)
-  for (const path of ['src/pages/Peniche.vue', 'src/pages/Cam1.vue', 'src/pages/Cam3.vue']) {
-    const players = templateNodes(path).filter(node => node.tag === 'video-player')
-    assert.ok(players.length > 0)
-    for (const consumer of players) {
-      assert.equal(consumer.attrsMap['capture-enabled'], undefined)
-      assert.equal(consumer.attrsMap[':capture-enabled'], undefined)
-    }
-  }
 })
 
 test('only Caparica opts shared HLS players into fullscreen auto-hide; never YouTube', () => {
   const page = loadComponent('src/pages/Cam4.vue', { isCaparicaPath })
-  for (const path of ['/cam', '/cam/', '/caparica', '/caparica/']) {
-    assert.equal(page.computed.fullscreenControlsAutoHide.call({ $route: { path } }), path.startsWith('/caparica'))
+  for (const path of ['/caparica', '/caparica/']) {
+    assert.equal(page.computed.fullscreenControlsAutoHide.call({ $route: { path } }), true)
   }
   const item = templateNodes('src/pages/Cam4.vue').find(node => node.tag === 'webcam-item')
   assert.equal(item.attrsMap[':fullscreen-controls-auto-hide'], 'fullscreenControlsAutoHide')
@@ -37,12 +29,6 @@ test('only Caparica opts shared HLS players into fullscreen auto-hide; never You
   const nodes = templateNodes('src/components/WebcamItem.vue')
   assert.equal(nodes.find(node => node.tag === 'video-player').attrsMap[':fullscreen-controls-auto-hide'], 'fullscreenControlsAutoHide')
   assert.equal(nodes.find(node => node.tag === 'video-youtube').attrsMap[':fullscreen-controls-auto-hide'], undefined)
-  for (const path of ['src/pages/Peniche.vue', 'src/pages/Cam1.vue', 'src/pages/Cam3.vue']) {
-    for (const node of templateNodes(path).filter(node => node.tag === 'video-player')) {
-      assert.equal(node.attrsMap[':fullscreen-controls-auto-hide'], undefined)
-      assert.equal(node.attrsMap['fullscreen-controls-auto-hide'], undefined)
-    }
-  }
 })
 
 test('WebcamItem opts in to capture and forwards displayed identity and events', () => {

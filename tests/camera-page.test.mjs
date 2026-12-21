@@ -449,7 +449,7 @@ test('readiness retries are bounded', async () => {
 test('latest request wins, including path changes with the same hash', async () => {
   const { page, videos, scrolls, navigate, flushTicks } = fixture({ queued: true })
   page.webcamsLoaded = true
-  navigate('/cam', '#camera-1')
+  navigate('/caparica/', '#camera-1')
   navigate('/caparica', '#camera-1')
   flushTicks()
   assert.equal(scrolls.length, 1)
@@ -465,7 +465,7 @@ test('latest request wins, including path changes with the same hash', async () 
 test('a superseded request for the same camera cannot scroll or play twice', () => {
   const { page, videos, scrolls, navigate, ticks, flushTicks } = fixture({ queued: true })
   page.webcamsLoaded = true
-  navigate('/cam', '#camera-1')
+  navigate('/caparica/', '#camera-1')
   ticks.shift()()
   navigate('/caparica', '#camera-1')
   flushTicks()
@@ -520,7 +520,7 @@ test('destruction before data arrives discards the response', async () => {
 test('initial failure exposes retry, then fresh data resumes the original deep link', async () => {
   const { page, cameras, requests, load, flushTicks, videos } = await deepLink('#camera-1')
   assert.equal(page.linksLoading, true)
-  assert.equal(requests[0].url, page.url_links)
+  assert.equal(requests[0].url, page.cameraListRequest)
   requests[0].reject(new Error('Offline'))
   await load
   assert.equal(page.linksLoading, false)

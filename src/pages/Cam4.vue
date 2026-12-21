@@ -121,7 +121,8 @@ import AdDialog from 'components/AdDialog.vue'
 import WebcamItem from 'components/WebcamItem.vue'
 import WebcamSidebar from 'components/WebcamSidebar.vue'
 import { features } from 'src/config/features.mjs'
-import { loadCameraLinks } from 'src/utils/camera-links.mjs'
+import { CAMERA_LIST_QUERY, loadCameraLinks } from 'src/utils/camera-links.mjs'
+import { authClient } from 'src/utils/auth-client.mjs'
 import { loadWeatherWidget } from 'src/utils/weather-widget.mjs'
 import { findCamera } from 'src/utils/camera-navigation.mjs'
 import { copyText } from 'src/utils/clipboard.mjs'
@@ -152,7 +153,7 @@ export default {
       this.linksLoading = true
       this.linksError = ''
       try {
-        const cameras = await loadCameraLinks(this.url_links, { signal: request.signal })
+        const cameras = await loadCameraLinks(this.cameraListRequest, { signal: request.signal })
         if (this.cameraDisposed || this._linksRequest !== request) return
         this.webcams = cameras
         this.webcamsLoaded = true
@@ -165,6 +166,9 @@ export default {
           this._linksRequest = null
         }
       }
+    },
+    cameraListRequest () {
+      return authClient().restRequest('cameras', CAMERA_LIST_QUERY)
     },
     iconSelect (type) {
       if (type === 'previsoes') {
@@ -606,8 +610,7 @@ export default {
         controls: true,
         muted: 'muted'
       },
-      webcams: [],
-      url_links: 'https://api.huna.pt/urllinks.json' // Guardei o ficherio na raiz do projeto para backup
+      webcams: []
     }
   }
 }
