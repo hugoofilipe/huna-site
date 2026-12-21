@@ -57,6 +57,7 @@
 
         <form v-else @submit.prevent="verifyCode">
           <p>Enviámos um código para <strong>{{ email }}</strong>. Escreve-o aqui.</p>
+          <p class="access-small">O código é válido durante 1 hora. Se não o encontrares, vê também a pasta de spam.</p>
           <q-input
             v-model="code"
             outlined
@@ -82,7 +83,7 @@
               flat
               no-caps
               dense
-              :label="resendIn > 0 ? 'Reenviar em ' + resendIn + ' s' : 'Reenviar código'"
+              :label="resendIn > 0 ? 'Pedir novo código (' + resendIn + ' s)' : 'Pedir novo código'"
               :disable="busy || resendIn > 0"
               @click="sendCode"
             />

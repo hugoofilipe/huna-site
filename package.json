@@ -6,6 +6,7 @@
   "author": "hugo filipe",
   "private": true,
   "scripts": {
+    "dev": "bash ./scripts/dev_local.sh",
     "lint": "eslint --ext .js,.vue ./",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "node tests/browser/camera-review.cjs",

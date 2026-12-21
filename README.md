@@ -27,6 +27,7 @@ This is a guide to the documented workflow, not a mandatory review or merge gate
 - In prod -> 2021.huna.pt
 
 # Run Developing mode
+- **With sign-in (recommended):** `npm run dev`. Needs Docker running. It starts the local Supabase from `supabase/` (members, invitations and cameras from the migrations) and the SPA dev server on port 8080 (`PORT=8090 npm run dev` for another). Sign-in and data go through the dev server itself, so only that one port needs to be reachable, also through a tunnel or the OpenChamber browser panel. Sign-in codes arrive in Mailpit, http://127.0.0.1:54324. `npx supabase stop` stops Supabase. In OpenChamber this is the **Dev server (local sign-in)** project action from `.openchamber/project.json`, and auto-discover finds it too.
 - yarn 
 - PWA mode: `yarn quasar dev -m pwa`
 - SPA mode: `yarn quasar dev -m spa`

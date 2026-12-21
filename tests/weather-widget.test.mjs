@@ -16,6 +16,7 @@ test('widget loader deduplicates, registers, and retries failed scripts', async 
   }
   try {
     const { loadWeatherWidget, WEATHER_WIDGET_SRC } = await import('../src/utils/weather-widget.mjs')
+    assert.equal(WEATHER_WIDGET_SRC, 'https://widget.bestweather.org/v1.0.1/bestweather-forecast.js')
     const first = loadWeatherWidget()
     assert.equal(loadWeatherWidget(), first)
     assert.equal(scripts.length, 1)

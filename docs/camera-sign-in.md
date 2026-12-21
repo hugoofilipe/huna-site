@@ -30,6 +30,8 @@ The camera list is protected too: it lives in the `cameras` table and the databa
    ```
 
    Keep only `{{ .Token }}`; do not include `{{ .ConfirmationURL }}`.
+
+   Keep **Email OTP Expiration** at its default, 3600 seconds (1 hour). The sign-in screen tells people the code lasts 1 hour; if you change it, change that text in `src/components/AccessGate.vue` too.
 4. **Email delivery.** Supabase's built-in sender only reaches members of the Supabase team (2 emails an hour). For real users set **Authentication → Emails → SMTP Settings** with an email provider. This works on the Free plan; the provider may charge.
 5. **Google.** In Google Cloud Console → **APIs & Services → Credentials**, create an **OAuth client ID** of type *Web application*:
    - Authorized JavaScript origins: `https://www.huna.pt`, `https://huna.pt`, `https://2021.huna.pt`
@@ -59,6 +61,10 @@ In Supabase **Table Editor → cameras**:
 - **Hide:** set `enabled` to false. Admins can still see the row; nobody else gets it.
 
 Changes show on the next page load. An already open page keeps its list until it is reloaded.
+
+## Local development
+
+`npm run dev` starts a local Supabase in Docker with both migrations, the code-only email template (`supabase/templates/sign-in-code.html`) and the camera list, then the dev server. Nothing in `src/config/auth.mjs` is needed for this. The first account you create locally becomes admin with the same SQL as step 8, run in the local dashboard (http://127.0.0.1:54323). Google sign-in is not set up locally.
 
 ## Notes
 
