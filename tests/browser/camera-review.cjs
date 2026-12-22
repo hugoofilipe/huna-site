@@ -5,6 +5,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const { routeCameras, routeSupabase, signIn, signInWithEmail } = require('./auth-fixture.cjs')
 const base = process.env.BASE_URL || 'http://localhost:8093'
 const temp = path.join(os.tmpdir(), 'opencode')
 fs.mkdirSync(temp, { recursive: true })
@@ -22,10 +23,11 @@ const cameraList = withForecast => {
 
 async function createContext (browser, viewport, mobile, { authenticated = true, delayLinks = 0, withForecast = false, mockWeather = null } = {}) {
   const context = await browser.newContext({ viewport, acceptDownloads: true, ...(mobile ? { isMobile: true, hasTouch: true, userAgent: 'Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36' } : {}) })
-  if (authenticated) await context.addCookies([{ name: 'pwd', value: JSON.stringify({ code: 'caparica', token: 'v1' }), url: base }])
-  await context.route('https://api.huna.pt/urllinks.json', async route => {
+  await routeSupabase(context)
+  if (authenticated) await signIn(context)
+  await routeCameras(context, async () => {
     if (delayLinks) await new Promise(resolve => setTimeout(resolve, delayLinks))
-    return route.fulfill({ json: cameraList(withForecast) })
+    return cameraList(withForecast)
   })
   await context.route('**/__review_fixture/**', route => {
     const name = path.basename(new URL(route.request().url()).pathname)
@@ -148,14 +150,6 @@ async function toolbarVisibility (browser, viewport, mobile) {
     await button('Ecrã inteiro').click()
     await page.waitForFunction(() => !!document.fullscreenElement)
     assert.equal(await toolbar.isVisible(), true, 'fresh re-entry')
-    await idle()
-    await page.evaluate(() => { document.querySelector('#q-app').__vue__.$router.push('/cam') })
-    await page.waitForFunction(() => location.pathname === '/cam')
-    await toolbar.waitFor({ state: 'visible' })
-    assert.equal(await wrapper.evaluate(element => document.fullscreenElement === element && !element.hasAttribute('tabindex')), true, 'route reuse removes opt-in while fullscreen')
-    await wrapper.locator('video').focus()
-    await page.waitForTimeout(2300)
-    assert.equal(await toolbar.isVisible(), true, '/cam remains visible beyond timeout without button focus')
     await page.evaluate(() => document.exitFullscreen())
     await page.waitForFunction(() => !document.fullscreenElement)
     assert.deepEqual(errors, [])
@@ -192,10 +186,7 @@ async function run (browser, viewport, mobile) {
     await page.waitForFunction(() => !document.fullscreenElement)
   }
   try {
-    await page.goto(base + '/cam')
-    await page.waitForFunction(() => document.querySelector('.camera-page'))
-    assert.equal(await page.locator('bestweather-forecast').count(), 0)
-    await page.evaluate(() => { document.querySelector('#q-app').__vue__.$router.push('/caparica') })
+    await page.goto(base + '/caparica')
     await page.waitForFunction(() => document.querySelector('bestweather-forecast')?.shadowRoot?.querySelector('.bw-root'))
     assert.equal(await page.locator('script[src*="bestweather-forecast.js"]').count(), 1)
     const bounds = await page.evaluate(() => ({ widget: document.querySelector('bestweather-forecast').getBoundingClientRect().top, header: document.querySelector('.q-header').getBoundingClientRect().bottom, right: innerWidth - document.querySelector('.q-page-sticky button').getBoundingClientRect().right, bottom: innerHeight - document.querySelector('.q-page-sticky button').getBoundingClientRect().bottom }))
@@ -304,8 +295,8 @@ async function run (browser, viewport, mobile) {
 }
 
 async function captureMenus (browser, viewport, mobile) {
-  for (const route of ['/cam', '/caparica']) {
-    const context = await createContext(browser, viewport, mobile, { mockWeather: route === '/caparica' ? { height: 80, delay: 0 } : null })
+  for (const route of ['/caparica']) {
+    const context = await createContext(browser, viewport, mobile, { mockWeather: { height: 80, delay: 0 } })
     const page = await context.newPage()
     try {
       await page.goto(base + route)
@@ -379,15 +370,16 @@ async function deepLinks (browser, viewport, mobile) {
   const tag = viewport.width + (mobile ? ' mobile' : ' desktop')
   for (const route of ['/caparica', '/cam']) {
     const label = route + ' ' + tag
-    // Cold load, before any click, with delayed camera data and (for
-    // /caparica) a weather widget that grows after the first positioning.
-    const context = await createContext(browser, viewport, mobile, { delayLinks: 700, mockWeather: route === '/caparica' ? { height: 700, delay: 1300 } : null })
+    // Cold load, before any click, with delayed camera data and a weather
+    // widget that grows after the first positioning. Old /cam links redirect.
+    const context = await createContext(browser, viewport, mobile, { delayLinks: 700, mockWeather: { height: 700, delay: 1300 } })
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
     try {
       await page.goto(base + route + '#review-camera-4')
-      if (route === '/caparica') await page.waitForFunction(() => document.querySelector('bestweather-forecast')?.getBoundingClientRect().height >= 700)
+      await page.waitForFunction(() => location.pathname === '/caparica' && location.hash === '#review-camera-4')
+      await page.waitForFunction(() => document.querySelector('bestweather-forecast')?.getBoundingClientRect().height >= 700)
       await assertDeepLinkPosition(page, 'review-camera-4', label + ' cold')
       await page.waitForFunction(() => document.querySelector('#review-camera-4 video')?.currentTime > .1)
       await assertOthersPaused(page, 'review-camera-4', label + ' cold')
@@ -423,16 +415,13 @@ async function deepLinks (browser, viewport, mobile) {
     } finally { await cancelContext.close() }
   }
 
-  // The login gate keeps the fragment; the camera page consumes it after login.
+  // The sign-in gate keeps the fragment; the camera page consumes it after sign-in.
   const gateContext = await createContext(browser, viewport, mobile, { authenticated: false, delayLinks: 200 })
   const gatePage = await gateContext.newPage()
   try {
     await gatePage.goto(base + '/caparica#review-camera-3')
-    await gatePage.locator('#username').fill('review user')
-    await gatePage.locator('#password').fill('caparica')
-    await gatePage.locator('.q-toggle').click()
-    assert.ok(gatePage.url().endsWith('#review-camera-3'), 'login gate preserves the hash')
-    await gatePage.getByRole('button', { name: 'Entrar' }).click()
+    await signInWithEmail(gatePage)
+    assert.ok(gatePage.url().endsWith('#review-camera-3'), 'sign-in gate preserves the hash')
     await assertDeepLinkPosition(gatePage, 'review-camera-3', 'login ' + tag)
   } finally { await gateContext.close() }
   console.log('PASS browser deep links', viewport, mobile ? 'mobile' : 'desktop')

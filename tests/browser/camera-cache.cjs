@@ -4,8 +4,9 @@ const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const { configuredSupabaseUrl, corsHeaders, respond, signIn } = require('./auth-fixture.cjs')
 const root = path.resolve(__dirname, '../../dist/pwa')
-const apiURL = 'https://api.huna.pt/urllinks.json'
+const supabaseURL = configuredSupabaseUrl()
 const modified = new Date(Date.now() - 8 * 86400000).toUTCString()
 let identity = 'A'
 let workerVersion = 1
@@ -23,21 +24,26 @@ const mime = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'applica
   assert.ok(fs.existsSync(path.join(root, 'service-worker.js')), 'Build the PWA with the Quasar binary first')
   const fixture = await listen((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*')
-    if (req.url !== '/urllinks.json' && req.url !== '/heuristic.json') { res.writeHead(404); return res.end() }
-    requests.push({ method: req.method, url: req.url, identity, conditional: !!req.headers['if-modified-since'] })
+    const pathname = new URL(req.url, 'http://localhost').pathname
+    const list = pathname === '/rest/v1/cameras'
+    if (!list && /^\/(auth|rest)\/v1\//.test(pathname)) {
+      const { status, body } = respond(req.method, pathname)
+      res.writeHead(status, { ...corsHeaders, 'Content-Type': 'application/json' })
+      return res.end(body)
+    }
+    // The signed-in list request sends Authorization, so the browser asks first.
+    if (list && req.method === 'OPTIONS') { res.writeHead(204, corsHeaders); return res.end() }
+    if (!list && pathname !== '/heuristic.json') { res.writeHead(404); return res.end() }
+    requests.push({ method: req.method, url: pathname, identity, conditional: !!req.headers['if-modified-since'] })
     if (apiUnavailable) { res.destroy(); return }
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('Last-Modified', modified)
     // /heuristic.json mirrors observed production headers; the regression endpoint is deterministically cacheable.
-    if (req.url === '/urllinks.json') res.setHeader('Cache-Control', 'public, max-age=3600')
+    if (list) res.setHeader('Cache-Control', 'public, max-age=3600')
     res.end(JSON.stringify([{ anchor: 'cache-camera', title: 'Fixture ' + identity, type: 'application/x-mpegURL', src: fixture + '/' + identity + '.m3u8' }]))
   })
   const app = await listen((req, res) => {
     const pathname = new URL(req.url, 'http://localhost').pathname
-    if (pathname === '/__camera-links.mjs') {
-      res.setHeader('Content-Type', 'text/javascript')
-      return res.end(fs.readFileSync(path.resolve(__dirname, '../../src/utils/camera-links.mjs')))
-    }
     if (pathname === '/diagnose') {
       res.setHeader('Content-Type', 'text/html')
       res.setHeader('Cache-Control', 'no-store')
@@ -50,7 +56,7 @@ const mime = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'applica
     let body = fs.readFileSync(filename)
     if (ext === '.js') {
       // Test-server-only endpoint substitution: the production source/URL stays unchanged.
-      body = Buffer.from(body.toString().split(apiURL).join(fixture + '/urllinks.json'))
+      body = Buffer.from(body.toString().split(supabaseURL).join(fixture))
       if (pathname === '/service-worker.js') body = Buffer.concat([body, Buffer.from('\n// local update fixture ' + workerVersion)])
     }
     res.setHeader('Content-Type', mime[ext] || 'application/octet-stream')
@@ -92,39 +98,29 @@ const mime = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'applica
     assert.equal(await freshPage.evaluate(() => window.read()), 'Fixture B')
     await fresh.close()
     console.log('PASS heuristic isolation', { cached, normalReload: reload, bypass, freshContext: 'Fixture B' })
-    if (process.env.CHECK_LIVE_API === '1') {
-      const live = await page.evaluate(async ({ url, loader }) => {
-        const { loadCameraLinks } = await import(loader)
-        const data = await loadCameraLinks(url)
-        return { list: Array.isArray(data), count: data.length }
-      }, { url: apiURL, loader: app + '/__camera-links.mjs' })
-      assert.equal(live.list, true)
-      console.log('PASS read-only live API browser/CORS check (no payload logged)', live)
-    }
 
-    await context.addCookies([{ name: 'pwd', value: JSON.stringify({ code: 'caparica', token: 'v1' }), url: app }])
+    await signIn(context)
     identity = 'A'
-    await page.goto(app + '/cam#cache-camera')
+    await page.goto(app + '/caparica#cache-camera')
     await page.getByRole('heading', { name: 'Fixture A', exact: true }).waitFor()
     await page.evaluate(() => navigator.serviceWorker.ready)
     await page.reload()
     await page.waitForFunction(() => !!navigator.serviceWorker.controller)
     await page.getByRole('heading', { name: 'Fixture A', exact: true }).waitFor()
     // Populate the ordinary browser HTTP cache too, as an older client could have done.
-    await page.evaluate(url => fetch(url).then(response => response.json()), fixture + '/urllinks.json')
+    await page.evaluate(url => fetch(url).then(response => response.json()), fixture + '/rest/v1/cameras')
     const before = requests.length
     identity = 'B'
     await page.waitForTimeout(300)
     assert.equal(requests.length, before, 'mounted page makes no background list request')
     await page.getByRole('heading', { name: 'Fixture A', exact: true }).waitFor()
-    const stillCached = await page.evaluate(url => fetch(url).then(response => response.json()).then(data => data[0].title), fixture + '/urllinks.json')
+    const stillCached = await page.evaluate(url => fetch(url).then(response => response.json()).then(data => data[0].title), fixture + '/rest/v1/cameras')
     assert.equal(stillCached, 'Fixture A', 'ordinary fetch still sees the seeded HTTP-cache entry')
     await page.reload()
     await page.getByRole('heading', { name: 'Fixture B', exact: true }).waitFor()
-    assert.ok(requests.slice(before).some(request => request.identity === 'B' && request.url === '/urllinks.json'))
+    assert.ok(requests.slice(before).some(request => request.identity === 'B' && request.url === '/rest/v1/cameras'))
     await page.waitForFunction(src => document.querySelector('#cache-camera .video-js')?.player?.currentSrc() === src, fixture + '/B.m3u8')
     assert.equal(await page.evaluate(() => document.querySelector('.camera-page').__vue__.$parent.activeCameraIndex), 0, 'deep link preserved')
-    assert.equal(requests.some(request => request.method === 'OPTIONS'), false, 'no CORS preflight')
     const caches = await page.evaluate(async () => {
       const result = []
       for (const name of await window.caches.keys()) for (const request of await (await window.caches.open(name)).keys()) result.push(request.url)
@@ -161,14 +157,15 @@ const mime = { '.js': 'text/javascript', '.html': 'text/html', '.json': 'applica
     await page.evaluate(async () => {
       const router = document.querySelector('#q-app').__vue__.$router
       await router.push('/')
-      await router.push('/cam')
+      await router.push('/caparica')
     })
-    await page.getByRole('alert').filter({ hasText: 'Não foi possível carregar as câmaras.' }).waitFor()
+    // The access check needs the network too, so it reports the outage first.
+    await page.getByRole('alert').filter({ hasText: 'Sem ligação' }).waitFor()
     assert.equal(await page.locator('#cache-camera').count(), 0)
     console.log('PASS browser-offline camera remount shows honest error, not cached JSON')
     let offlineNavigation
     try {
-      await page.goto(app + '/cam')
+      await page.goto(app + '/caparica')
       offlineNavigation = await page.locator('#q-app').count() ? 'shell available' : 'shell unavailable'
     } catch { offlineNavigation = 'navigation failed' }
     console.log('PWA offline navigation observation:', offlineNavigation)

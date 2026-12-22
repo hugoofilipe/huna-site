@@ -58,6 +58,23 @@
           </q-expansion-item>
         </template>
       </q-list>
+      <q-list v-if="account && account.member" class="sidebar-account" separator>
+        <q-item>
+          <q-item-section avatar><q-icon name="account_circle" /></q-item-section>
+          <q-item-section>
+            <q-item-label>{{ account.member.first_name }} {{ account.member.last_name }}</q-item-label>
+            <q-item-label caption>{{ account.member.email }}</q-item-label>
+          </q-item-section>
+        </q-item>
+        <q-item clickable v-ripple to="/membros">
+          <q-item-section avatar><q-icon name="group_add" /></q-item-section>
+          <q-item-section>{{ account.member.is_admin ? 'Membros e convites' : 'Convidar amigos' }}</q-item-section>
+        </q-item>
+        <q-item clickable v-ripple @click="account.signOut()">
+          <q-item-section avatar><q-icon name="logout" /></q-item-section>
+          <q-item-section>Sair</q-item-section>
+        </q-item>
+      </q-list>
     </div>
   </q-drawer>
 </template>
@@ -65,6 +82,9 @@
 <script>
 export default {
   name: 'WebcamSidebar',
+  inject: {
+    account: { default: null }
+  },
   props: {
     value: { type: Boolean, default: false },
     webcams: { type: Array, default: () => [] },
@@ -92,6 +112,9 @@ export default {
 <style lang="sass" scoped>
 .sidebar-content
   padding: 8px
+.sidebar-account
+  margin-top: 16px
+  border-top: 1px solid rgba(0, 0, 0, .12)
 .menu-item-mobile
   padding: 5px
   transition: background-color .2s

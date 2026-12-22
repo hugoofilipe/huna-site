@@ -1,5 +1,10 @@
+// Enabled cameras in display order, from the Supabase cameras table.
+export const CAMERA_LIST_QUERY = 'select=anchor,title,type,src,link&enabled=is.true&order=position.asc,anchor.asc'
+
 // Only the camera list bypasses HTTP caching; player and PWA asset policies stay independent.
-export async function loadCameraLinks (url, { fetchImpl = globalThis.fetch, signal, timeoutMs = 15000 } = {}) {
+// source is a URL, or an async function returning { url, headers } (resolved
+// within the same deadline, so a slow sign-in refresh is also bounded).
+export async function loadCameraLinks (source, { fetchImpl = globalThis.fetch, signal, timeoutMs = 15000 } = {}) {
   const controller = new AbortController()
   let timer
   let abort
@@ -17,7 +22,8 @@ export async function loadCameraLinks (url, { fetchImpl = globalThis.fetch, sign
   try {
     if (signal && signal.aborted) abort()
     const request = async () => {
-      const response = await fetchImpl(url, { cache: 'no-store', signal: controller.signal })
+      const { url, headers } = typeof source === 'function' ? await source() : { url: source }
+      const response = await fetchImpl(url, { cache: 'no-store', signal: controller.signal, ...(headers ? { headers } : {}) })
       if (!response.ok) throw new Error('Camera list HTTP error: ' + response.status)
       const cameras = await response.json()
       const anchors = new Set()

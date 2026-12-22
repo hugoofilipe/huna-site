@@ -63,7 +63,7 @@
                         <router-link to="#prices" class="menu_footer">
                             <h4>{{$t('prices')}}</h4>
                         </router-link>
-                        <router-link to="cam" class="menu_footer">
+                        <router-link to="/caparica" class="menu_footer">
                             <h4>{{$t('Login')}}</h4>
                         </router-link>
                     </div>
@@ -194,7 +194,7 @@ export default {
   name: 'footer-main',
   data () {
     return {
-      version: '1.3.6'
+      version: '1.4.0'
     }
   }
 }

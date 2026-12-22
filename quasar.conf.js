@@ -18,7 +18,12 @@ const paths = [
   }// add all pages here
 ]
 
-module.exports = function (/* ctx */) {
+module.exports = function (ctx) {
+  // Set by `npm run dev` (scripts/dev_local.sh): the app then talks to the local
+  // Supabase through this dev server, so only one port has to be reachable.
+  const localSupabase = ctx.dev ? process.env.HUNA_LOCAL_SUPABASE_URL || '' : ''
+  const toLocalSupabase = { target: localSupabase, changeOrigin: true }
+
   return {
     // https://v1.quasar.dev/quasar-cli/supporting-ts
     supportTS: false,
@@ -57,6 +62,10 @@ module.exports = function (/* ctx */) {
     build: {
       vueRouterMode: 'history', // available values: 'hash', 'history'
 
+      env: {
+        LOCAL_SUPABASE_KEY: localSupabase ? process.env.HUNA_LOCAL_SUPABASE_KEY || '' : ''
+      },
+
       extendWebpack (cfg) {
         cfg.plugins.push(
           new SitemapPlugin({ base: 'https://huna.pt', paths })
@@ -90,7 +99,8 @@ module.exports = function (/* ctx */) {
     devServer: {
       https: false,
       port: 8080,
-      open: true // opens browser window automatically
+      open: !localSupabase, // opens browser window automatically
+      ...(localSupabase ? { proxy: { '/auth/v1': toLocalSupabase, '/rest/v1': toLocalSupabase } } : {})
     },
 
     // https://v1.quasar.dev/quasar-cli/quasar-conf-js#Property%3A-framework

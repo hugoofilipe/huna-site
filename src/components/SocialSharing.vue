@@ -29,7 +29,7 @@ export default {
     anchor: [String],
     title: [String],
     position: [String],
-    path: { type: String, default: '/cam' },
+    path: { type: String, default: '/caparica' },
     captureFrame: { type: Function, default: null },
     captureUnavailableMessage: { type: String, default: 'Não é possível capturar uma imagem desta câmara.' }
   },

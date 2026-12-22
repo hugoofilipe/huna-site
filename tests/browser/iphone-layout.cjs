@@ -6,6 +6,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { chromium, webkit, devices } = require(process.env.PLAYWRIGHT_MODULE || 'playwright')
+const { routeCameras, routeSupabase, signIn, signInWithEmail } = require('./auth-fixture.cjs')
 
 const base = process.env.BASE_URL || 'http://localhost:8093'
 const artifacts = fs.mkdtempSync(path.join(os.tmpdir(), 'opencode/iphone-layout-'))
@@ -16,8 +17,9 @@ if (!fs.existsSync(path.join(fixture, 'playlist.m3u8'))) {
 
 async function contextFor (browser, viewport) {
   const context = await browser.newContext({ viewport, isMobile: true, hasTouch: true, acceptDownloads: true, userAgent: devices['iPhone 13'].userAgent })
-  await context.addCookies([{ name: 'pwd', value: JSON.stringify({ code: 'caparica', token: 'v1' }), url: base }])
-  await context.route('https://api.huna.pt/urllinks.json', route => route.fulfill({ json: [0, 1].map(index => ({ anchor: 'review-camera-' + index, title: 'Review camera ' + index + ' with a long wrapping name', type: 'application/x-mpegURL', src: base + '/__review_fixture/' + index + '/playlist.m3u8' })) }))
+  await routeSupabase(context)
+  await signIn(context)
+  await routeCameras(context, () => [0, 1].map(index => ({ anchor: 'review-camera-' + index, title: 'Review camera ' + index + ' with a long wrapping name', type: 'application/x-mpegURL', src: base + '/__review_fixture/' + index + '/playlist.m3u8' })))
   await context.route('**/__review_fixture/**', route => {
     const name = path.basename(new URL(route.request().url()).pathname)
     if (!/^(playlist\.m3u8|segment\d+\.ts)$/.test(name)) return route.abort()
@@ -37,7 +39,7 @@ async function audit (browser, engine, viewport, orientation) {
   page.on('requestfailed', request => { if (!request.url().includes('google') && !request.url().includes('youtube')) failed.push(request.url()) })
   const label = engine + '-' + orientation + '-' + viewport.width
   try {
-    for (const route of ['/cam', '/caparica']) {
+    for (const route of ['/caparica']) {
       await page.goto(base + route + '#review-camera-1')
       await page.waitForSelector('#review-camera-1 video')
       await page.waitForFunction(() => document.querySelector('.camera-page').__vue__.$parent.activeCameraIndex === 1)
@@ -65,7 +67,7 @@ async function audit (browser, engine, viewport, orientation) {
       assert.ok(state.controls.every(control => control.height >= 44 && control.right <= viewport.width + 1), route + ' controls too small or clipped: ' + JSON.stringify(state))
       assert.equal(state.fullscreenButton, state.wrapperFullscreen || state.nativeFullscreen, route + ' fullscreen button has no available capability')
       assert.ok(!/user-scalable=no|maximum-scale=1(?:,|$)/.test(state.viewport), 'pinch zoom must remain available')
-      if (engine === 'webkit' && route === '/cam') {
+      if (engine === 'webkit') {
         const codec = await page.locator('#review-camera-1 video').evaluate(video => video.canPlayType('application/vnd.apple.mpegurl'))
         if (codec) {
           const playButton = page.locator('#review-camera-1').getByRole('button', { name: 'Reproduzir', exact: true })
@@ -106,27 +108,28 @@ async function audit (browser, engine, viewport, orientation) {
 
 async function loginAudit (browser, engine) {
   const context = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, userAgent: devices['iPhone 13'].userAgent })
+  await routeSupabase(context)
   const page = await context.newPage()
   try {
     await page.goto(base + '/caparica#review-camera-1')
-    const size = await page.locator('#username').evaluate(input => parseFloat(getComputedStyle(input).fontSize))
-    assert.ok(size >= 16, engine + ' login input text would trigger iPhone focus zoom: ' + size + 'px')
-    await page.locator('#username').focus()
-    assert.equal(await page.locator('#username').evaluate(input => getComputedStyle(input).outlineStyle), 'solid', 'focused login input is visible')
-    await page.locator('#username').fill('review user')
-    await page.locator('#password').fill('caparica') // local test-only gate; never a real account
-    await page.locator('.q-toggle').click()
-    await page.getByRole('button', { name: 'Entrar' }).click()
-    assert.ok(page.url().endsWith('#review-camera-1'), 'login preserves deep link')
+    const email = page.getByLabel('Email')
+    const size = await email.evaluate(input => parseFloat(getComputedStyle(input).fontSize))
+    assert.ok(size >= 16, engine + ' sign-in input text would trigger iPhone focus zoom: ' + size + 'px')
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1), engine + ' sign-in has horizontal overflow')
+    await signInWithEmail(page)
+    await page.waitForSelector('.camera-page')
+    assert.ok(page.url().endsWith('#review-camera-1'), 'sign-in preserves deep link')
   } finally { await context.close() }
 }
 
 async function smokeOtherRoutes (browser, engine) {
-  const context = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true })
-  await context.addCookies([{ name: 'pwd', value: JSON.stringify({ code: 'caparica', token: 'v1' }), url: base }])
+  // Blocked so the PWA worker cannot bypass the stubbed sign-in requests.
+  const context = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true, serviceWorkers: 'block' })
+  await routeSupabase(context)
+  await signIn(context)
   const page = await context.newPage()
   try {
-    for (const [route, selector] of [['/', '.q-page'], ['/portfolio', '.my-card'], ['/peniche', '.q-page-container']]) {
+    for (const [route, selector] of [['/', '.q-page'], ['/portfolio', '.my-card'], ['/membros', '.members-page']]) {
       await page.goto(base + route)
       await page.waitForSelector(selector)
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth <= 1), engine + ' ' + route + ' has horizontal overflow')

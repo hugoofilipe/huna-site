@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "setupWorktree": [
+    "[ -e node_modules ] || ln -s \"$ROOT_PROJECT_PATH/node_modules\" node_modules"
+  ],
+  "projectActions": [
+    {
+      "id": "dev",
+      "name": "Dev server (local sign-in)",
+      "command": "npm run dev",
+      "icon": "rocket",
+      "autoOpenUrl": true,
+      "platforms": ["macos", "linux"]
+    }
+  ]
+}

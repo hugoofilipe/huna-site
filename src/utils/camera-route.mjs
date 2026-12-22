@@ -1,5 +1,5 @@
 export function isCameraPath (path) {
-  return /^\/(cam|caparica)\/?$/.test(path || '')
+  return /^\/caparica\/?$/.test(path || '')
 }
 
 export function isCaparicaPath (path) {

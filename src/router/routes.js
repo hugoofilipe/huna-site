@@ -8,24 +8,10 @@ const routes = [
     ]
   },
   {
-    path: '/login',
-    component: () => import('src/layouts/Onboarding.vue'),
-    children: [
-      { path: '', component: () => import('src/components/Login.vue') }
-    ]
-  },
-  {
     path: '/portfolio',
     component: () => import('src/layouts/UnProtected.vue'),
     children: [
       { path: '', component: () => import('src/pages/Portfolio.vue') }
-    ]
-  },
-  {
-    path: '/cam',
-    component: () => import('layouts/Protected.vue'),
-    children: [
-      { path: '', component: () => import('pages/Cam4.vue') }
     ]
   },
   {
@@ -36,36 +22,15 @@ const routes = [
     ]
   },
   {
-    path: '/peniche',
+    path: '/membros',
     component: () => import('layouts/Protected.vue'),
     children: [
-      { path: '', component: () => import('pages/Peniche.vue') }
+      { path: '', component: () => import('pages/Members.vue') }
     ]
   },
-  {
-    // primeira versão
-    path: '/cam1',
-    component: () => import('layouts/Protected.vue'),
-    children: [
-      { path: '', component: () => import('src/pages/Cam1.vue') }
-    ]
-  },
-  {
-    // Versão onde é necessario criar logica ainda
-    path: '/cam2',
-    component: () => import('layouts/Protected.vue'),
-    children: [
-      { path: '', component: () => import('src/pages/Cam2.vue') }
-    ]
-  },
-  {
-    // Versão usando navscroll-js
-    path: '/cam3',
-    component: () => import('layouts/Protected.vue'),
-    children: [
-      { path: '', component: () => import('src/pages/Cam3.vue') }
-    ]
-  },
+  // Old shared links keep working; the hash (camera) and query are kept.
+  { path: '/cam', redirect: '/caparica' },
+  { path: '/login', redirect: '/caparica' },
 
   // Always leave this as last one,
   // but you can also remove it
