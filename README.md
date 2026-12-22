@@ -98,7 +98,7 @@ pushing, or deploying. This also works in a Git worktree with dependencies insta
 - node: v12.22.9
 - quasar: 2.4.3
 - npm: 8.5.11
-- huna-site: 1.4.0
+- huna-site: 1.4.1
 
 # Deploy in prod
 - versionar (alterar em footer.vue)
