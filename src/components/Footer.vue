@@ -82,7 +82,10 @@
                 </div>
                 <div class="row" >
                     <div class="col-12 col-md-6">
-                        <p class="text-h6" >Politicas de privacidade | Cookies | RGPD</p>
+                        <nav class="footer-legal" aria-label="Informação legal">
+                            <router-link to="/politica-de-privacidade">Política de Privacidade</router-link>
+                            <router-link to="/termos-de-utilizacao">Termos de Utilização</router-link>
+                        </nav>
                     </div>
                     <div class="col-12 col-md-6">
                         <p class="text-h6" >HUNA &reg; 2018 | Todos os direitos reservados</p>
@@ -124,7 +127,10 @@
                 </div>
                 <div class="row justify-center q-ma-sm" >
                     <div class="col-10 text-center">
-                        <p class="text-h6" >Politicas de privacidade | Cookies | RGPD</p>
+                        <nav class="footer-legal" aria-label="Informação legal">
+                            <router-link to="/politica-de-privacidade">Política de Privacidade</router-link>
+                            <router-link to="/termos-de-utilizacao">Termos de Utilização</router-link>
+                        </nav>
                     </div>
                     <div class="col-10 text-center">
                         <p class="text-h6" >HUNA &reg; 2018 | Todos os direitos reservados</p>
@@ -187,6 +193,18 @@
         letter-spacing: normal
         color: #7A7A7A
         text-decoration-line: unset
+    .footer-legal
+        display: flex
+        flex-wrap: wrap
+        gap: 4px 16px
+        margin: 6px 0px
+        font-size: 1rem
+        color: #555
+        a
+            color: inherit
+        @media (max-width: $breakpoint-md-max)
+            justify-content: center
+            color: white
 </style>
 
 <script>
