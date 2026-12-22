@@ -15,6 +15,14 @@ const routes = [
     ]
   },
   {
+    path: '/',
+    component: () => import('layouts/Legal.vue'),
+    children: [
+      { path: 'politica-de-privacidade', component: () => import('pages/PrivacyPolicy.vue') },
+      { path: 'termos-de-utilizacao', component: () => import('pages/TermsOfUse.vue') }
+    ]
+  },
+  {
     path: '/caparica',
     component: () => import('layouts/Protected.vue'),
     children: [

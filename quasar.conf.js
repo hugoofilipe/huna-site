@@ -15,7 +15,9 @@ const paths = [
     lastmod: '2021-12-30',
     priority: 1.0,
     changefreq: 'yearly'
-  }// add all pages here
+  },
+  '/politica-de-privacidade',
+  '/termos-de-utilizacao'
 ]
 
 module.exports = function (ctx) {
