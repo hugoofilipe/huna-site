@@ -208,11 +208,13 @@
 </style>
 
 <script>
+import packageJson from '../../package.json'
+
 export default {
   name: 'footer-main',
   data () {
     return {
-      version: '1.4.1'
+      version: packageJson.version
     }
   }
 }
