@@ -38,7 +38,7 @@ The camera list is protected too: it lives in the `cameras` table and the databa
    - Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`
 
    Then in Supabase **Authentication → Sign In / Providers → Google**, enable it and paste the client ID and secret.
-6. **Allowed return addresses.** In **Authentication → URL Configuration**, set **Site URL** to `https://www.huna.pt` and add these **Redirect URLs**: `https://www.huna.pt/**`, `https://huna.pt/**`, `https://2021.huna.pt/**`, plus `http://localhost:8080/**` for local development.
+6. **Allowed return addresses.** In **Authentication → URL Configuration**, set **Site URL** to `https://huna.pt` and add these **Redirect URLs**: `https://www.huna.pt/**`, `https://huna.pt/**`, `https://2021.huna.pt/**`, plus `http://localhost:8080/**` for local development.
 7. **Connect the site.** Copy **Project URL** and the **publishable** key (or legacy `anon` key) from **Project Settings → API** into [`src/config/auth.mjs`](../src/config/auth.mjs). Both values are public by design. **Never** put the secret or `service_role` key there.
 8. **Make yourself admin.** Open `/caparica`, sign in, and enter your name. Then run this in the SQL Editor with your email:
 

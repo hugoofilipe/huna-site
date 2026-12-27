@@ -110,7 +110,7 @@ export default {
     },
     async copyURL (anchor) {
       try {
-        this.copiedUrl = 'www.huna.pt/caparica#' + anchor
+        this.copiedUrl = 'huna.pt/caparica#' + anchor
         await navigator.clipboard.writeText(this.copiedUrl)
         // this.toolbar = true
       } catch ($e) {

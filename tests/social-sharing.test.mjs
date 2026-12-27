@@ -37,7 +37,7 @@ test('preview prepares title, anchored HTTPS link and PNG without opening a shar
   await c.prepareShare()
   assert.equal(c.showDialog, true)
   assert.equal(c.preparing, false)
-  assert.equal(c.shareText, 'Praia Sul\nhttps://www.huna.pt/caparica#praia-sul')
+  assert.equal(c.shareText, 'Praia Sul\nhttps://huna.pt/caparica#praia-sul')
   assert.equal(new URL(c.whatsappUrl).searchParams.get('text'), c.shareText)
   assert.equal(c.file.type, 'image/png')
   assert.equal(c.previewUrl, 'blob:preview')
@@ -89,7 +89,7 @@ test('share payload retains the identity captured before asynchronous preparatio
   c.title = 'Different beach'
   resolve(new Blob(['frame']))
   await pending
-  assert.equal(c.shareText, 'Praia Sul\nhttps://www.huna.pt/caparica#praia-sul')
+  assert.equal(c.shareText, 'Praia Sul\nhttps://huna.pt/caparica#praia-sul')
 })
 
 test('unavailable capture explains the limitation and retains text/link sharing', async () => {
