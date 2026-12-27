@@ -38,7 +38,7 @@ The camera list is protected too: it lives in the `cameras` table and the databa
    - Authorized redirect URI: `https://<project-ref>.supabase.co/auth/v1/callback`
 
    Then in Supabase **Authentication → Sign In / Providers → Google**, enable it and paste the client ID and secret.
-6. **Allowed return addresses.** In **Authentication → URL Configuration**, set **Site URL** to `https://www.huna.pt` and add these **Redirect URLs**: `https://www.huna.pt/**`, `https://huna.pt/**`, `https://2021.huna.pt/**`, plus `http://localhost:8080/**` for local development.
+6. **Allowed return addresses.** In **Authentication → URL Configuration**, set **Site URL** to `https://huna.pt` and add these **Redirect URLs**: `https://www.huna.pt/**`, `https://huna.pt/**`, `https://2021.huna.pt/**`, plus `http://localhost:8080/**` for local development.
 7. **Connect the site.** Copy **Project URL** and the **publishable** key (or legacy `anon` key) from **Project Settings → API** into [`src/config/auth.mjs`](../src/config/auth.mjs). Both values are public by design. **Never** put the secret or `service_role` key there.
 8. **Make yourself admin.** Open `/caparica`, sign in, and enter your name. Then run this in the SQL Editor with your email:
 
@@ -71,4 +71,4 @@ Changes show on the next page load. An already open page keeps its list until it
 - Sessions are kept in the browser's local storage and refresh automatically. **Sair** is in the camera menu (right drawer) and at `/membros`.
 - Google sign-in uses PKCE. On plain `http://` LAN previews, where the browser has no `crypto.subtle`, it falls back to the `plain` challenge.
 - The client is a small fetch-based module (`src/utils/supabase-auth.mjs`), not `@supabase/supabase-js`, because the official SDK targets newer bundlers than this Quasar 1 / webpack 4 build.
-- `npm test` covers the auth client, the access states, the gate and the members page. The database functions were checked against a local PostgreSQL 17 with a stub `auth` schema, and the full flow (email code, Google return, invitation, approval, removal, sign-out) was run in Chromium against a local stand-in for Supabase. They were not run against a real Supabase project.
+- `npm test` covers the auth client, the access states, the gate and the members page. The database functions were checked against a local PostgreSQL 17 with a stub `auth` schema, and the full flow (email code, Google return, invitation, approval, removal, sign-out) was run in Chromium against a local stand-in for Supabase. On 27 December 2026 the site owner also confirmed production Google and email-code sign-in, camera deep links, the `www` redirect and installed-app behavior on the canonical `https://huna.pt` address.

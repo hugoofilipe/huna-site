@@ -62,7 +62,7 @@ export default {
       if (this.preparing || this.sharing) return
       this.clearShare()
       const preparation = this._preparation
-      const url = new URL(this.path, 'https://www.huna.pt')
+      const url = new URL(this.path, 'https://huna.pt')
       url.hash = this.anchor
       this.shareText = this.title + '\n' + url.href
       this.showDialog = true
