@@ -101,6 +101,11 @@
 
       <section v-if="isAdmin" class="members-card">
         <h2>Membros</h2>
+        <p v-if="activityError" role="alert" class="members-error">
+          Não foi possível carregar as visitas. {{ activityError }}
+          <q-btn flat no-caps label="Tentar novamente" @click="loadActivity" />
+        </p>
+        <p v-else class="members-muted">Visitas à página das câmaras nos últimos 12 meses.</p>
         <div class="members-table">
           <q-markup-table flat dense>
             <thead>
@@ -112,6 +117,8 @@
                 <th class="text-left">Aprovado por</th>
                 <th class="text-right">Convidou</th>
                 <th class="text-left">Desde</th>
+                <th class="text-right">Visitas</th>
+                <th class="text-left">Última visita</th>
                 <th />
               </tr>
             </thead>
@@ -130,6 +137,8 @@
                 <td>{{ member.approved_by ? memberName(member.approved_by) : '—' }}</td>
                 <td class="text-right">{{ invitedCount(member.id) }}</td>
                 <td>{{ formatDate(member.created_at) }}</td>
+                <td class="text-right">{{ pageViews(member.id) }}</td>
+                <td>{{ lastVisit(member.id) }}</td>
                 <td class="text-right">
                   <template v-if="member.id !== me.id">
                     <q-btn v-if="member.status === 'active'" flat dense no-caps label="Remover acesso" :disable="busyId === member.id" @click="revoke(member)" />
@@ -140,6 +149,16 @@
             </tbody>
           </q-markup-table>
         </div>
+      </section>
+
+      <section v-if="isAdmin" class="members-card">
+        <h2>Estatísticas (últimos 30 dias)</h2>
+        <p v-if="statsError" role="alert" class="members-error">
+          Não foi possível carregar as estatísticas. {{ statsError }}
+          <q-btn flat no-caps label="Tentar novamente" @click="loadStats" />
+        </p>
+        <member-stats v-else-if="stats" :stats="stats" />
+        <p v-else role="status" class="members-muted">A carregar…</p>
       </section>
     </div>
 
@@ -163,6 +182,7 @@ import { errorMessage, invitationLink, invitationState, isValidEmail, normalizeE
 import { copyText } from 'src/utils/clipboard.mjs'
 import { canRequestInfo, hasAnswers } from 'src/utils/member-details.mjs'
 import MemberAnswers from 'src/components/MemberAnswers.vue'
+import MemberStats from 'src/components/MemberStats.vue'
 
 const INVITATION_COLUMNS = 'id,email,invited_by,created_at,expires_at,accepted_by,accepted_at,revoked_at'
 const STATUS_LABELS = { active: 'Ativo', pending: 'Pendente', revoked: 'Sem acesso' }
@@ -170,13 +190,18 @@ const INVITATION_LABELS = { open: 'Por aceitar', accepted: 'Aceite', cancelled: 
 
 export default {
   name: 'Members',
-  components: { MemberAnswers },
+  components: { MemberAnswers, MemberStats },
   inject: ['account'],
   data () {
     return {
       members: [],
       details: [],
       detailsError: '',
+      // Usage reports; null until loaded, so that a failure never reads as zero.
+      activity: null,
+      activityError: '',
+      stats: null,
+      statsError: '',
       invitations: [],
       loadError: '',
       inviteEmail: '',
@@ -212,6 +237,11 @@ export default {
       for (const member of this.members) map[member.id] = member
       return map
     },
+    activityById () {
+      const map = {}
+      for (const row of this.activity || []) map[row.member_id] = row
+      return map
+    },
     detailsById () {
       const map = {}
       for (const details of this.details) map[details.member_id] = details
@@ -220,6 +250,11 @@ export default {
   },
   created () {
     this.load()
+    // Apart from load(): the reports must never hold up managing members.
+    if (this.isAdmin) {
+      this.loadActivity()
+      this.loadStats()
+    }
   },
   methods: {
     async load () {
@@ -240,6 +275,38 @@ export default {
       } catch (error) {
         this.loadError = errorMessage(error)
       }
+    },
+
+    async loadActivity () {
+      this.activityError = ''
+      try {
+        this.activity = await authClient().rpc('member_activity_summary') || []
+      } catch (error) {
+        this.activity = null
+        this.activityError = errorMessage(error)
+      }
+    },
+
+    async loadStats () {
+      this.statsError = ''
+      this.stats = null
+      try {
+        this.stats = await authClient().rpc('member_stats')
+      } catch (error) {
+        this.statsError = errorMessage(error)
+      }
+    },
+
+    pageViews (id) {
+      if (!this.activity) return this.activityError ? 'n/d' : '…'
+      const row = this.activityById[id]
+      return row ? row.page_views : 0
+    },
+
+    lastVisit (id) {
+      if (!this.activity) return this.activityError ? 'n/d' : '…'
+      const row = this.activityById[id]
+      return row ? this.formatDate(row.last_visit) : '—'
     },
 
     async createInvitation () {

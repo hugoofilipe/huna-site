@@ -29,7 +29,7 @@ function page ({ me, members = [], invitations = [], details = [], rpc, invoke }
   Object.assign(self, options.data.call(self))
   for (const [name, fn] of Object.entries(options.methods)) self[name] = fn.bind(self)
   for (const [name, fn] of Object.entries(options.computed)) Object.defineProperty(self, name, { get: fn.bind(self) })
-  return { self, calls, copied }
+  return { self, calls, copied, options }
 }
 
 const ana = { id: 'a', first_name: 'Ana', last_name: 'Silva', email: 'ana@x.pt', status: 'active', is_admin: false }
@@ -140,4 +140,56 @@ test('refusing takes one click without answers, and asks first when there are so
   await unknown.self.refuse(dora)
   assert.ok(!names(unknown.calls).includes('revoke_member'))
   assert.equal(unknown.self.refusalOpen, true)
+})
+
+const settle = () => new Promise(resolve => setImmediate(resolve))
+const report = (name, args) => name === 'member_activity_summary'
+  ? [{ member_id: 'a', page_views: 3, last_visit: '2026-12-20T12:00:00Z' }]
+  : { sections: [], hours: [], days: [] }
+
+test('only admins ask for usage reports', async () => {
+  const member = page({ me: ana })
+  member.options.created.call(member.self)
+  await settle()
+  assert.ok(!member.calls.some(call => call[0] === 'rpc'))
+
+  const admin = page({ me: hugo, members: [hugo, ana], rpc: report })
+  admin.options.created.call(admin.self)
+  await settle()
+  assert.deepEqual(admin.calls.filter(call => call[0] === 'rpc').map(call => call[1]), ['member_activity_summary', 'member_stats'])
+  assert.equal(admin.self.pageViews('a'), 3)
+  assert.match(admin.self.lastVisit('a'), /^20\/12\/2026$/)
+  assert.equal(admin.self.pageViews('h'), 0)
+  assert.equal(admin.self.lastVisit('h'), '—')
+})
+
+test('a failed report is not shown as zero and leaves member management alone', async () => {
+  const { self, options } = page({ me: hugo, members: [hugo, ana], rpc: () => { throw new Error('boom') } })
+  assert.equal(self.pageViews('a'), '…')
+  options.created.call(self)
+  await settle()
+  assert.equal(self.pageViews('a'), 'n/d')
+  assert.equal(self.lastVisit('a'), 'n/d')
+  assert.ok(self.activityError)
+  assert.ok(self.statsError)
+  assert.equal(self.stats, null)
+  assert.equal(self.loadError, '')
+  assert.equal(self.members.length, 2)
+})
+
+test('the reports sit behind the admin check in the template', async () => {
+  const { readFileSync } = await import('node:fs')
+  const source = readFileSync(new URL('../src/pages/Members.vue', import.meta.url), 'utf8')
+  assert.match(source, /<section v-if="isAdmin" class="members-card">\s*<h2>Estatísticas/)
+  assert.match(source, /<section v-if="isAdmin" class="members-card">\s*<h2>Membros<\/h2>[\s\S]*Última visita/)
+})
+
+test('the stats name sections and format time', () => {
+  const stats = loadComponent('src/components/MemberStats.vue', { WEATHER_SECTION: ':weather' })
+  assert.equal(stats.methods.sectionName({ key: ':weather', title: null }), 'Previsão meteorológica')
+  assert.equal(stats.methods.sectionName({ key: 'cds', title: 'CDS' }), 'CDS')
+  assert.equal(stats.methods.sectionName({ key: 'gone', title: null }), 'gone')
+  assert.deepEqual([12000, 723000, 3900000].map(ms => stats.methods.duration(ms)), ['12 s', '12 min 3 s', '1 h 5 min'])
+  assert.equal(stats.methods.dayLabel('2026-12-01'), '01/12/2026')
+  assert.equal(stats.computed.busiestHour.call({ stats: { hours: [] } }), 1)
 })
