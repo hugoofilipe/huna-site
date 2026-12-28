@@ -102,7 +102,7 @@ module.exports = function (ctx) {
       https: false,
       port: 8080,
       open: !localSupabase, // opens browser window automatically
-      ...(localSupabase ? { proxy: { '/auth/v1': toLocalSupabase, '/rest/v1': toLocalSupabase } } : {})
+      ...(localSupabase ? { proxy: { '/auth/v1': toLocalSupabase, '/rest/v1': toLocalSupabase, '/functions/v1': toLocalSupabase } } : {})
     },
 
     // https://v1.quasar.dev/quasar-cli/quasar-conf-js#Property%3A-framework

@@ -22,12 +22,14 @@ function respond (method, pathname) {
   if (pathname === '/auth/v1/otp' || pathname === '/auth/v1/logout') return { status: 200, body: '{}' }
   if (pathname === '/auth/v1/verify' || pathname === '/auth/v1/token') return { status: 200, body: JSON.stringify(session) }
   if (pathname === '/rest/v1/members') return { status: 200, body: JSON.stringify([member]) }
+  if (pathname === '/rest/v1/member_details') return { status: 200, body: '[]' }
+  if (pathname === '/functions/v1/request-member-info') return { status: 200, body: JSON.stringify({ sent: true }) }
   if (pathname === '/rest/v1/rpc/register_member') return { status: 200, body: JSON.stringify({ member, invitation: 'none' }) }
   return { status: 404, body: '{}' }
 }
 
 async function routeSupabase (context) {
-  await context.route(url => /\/(auth|rest)\/v1\//.test(url.pathname), route => {
+  await context.route(url => /\/(auth|rest|functions)\/v1\//.test(url.pathname), route => {
     const { status, body } = respond(route.request().method(), new URL(route.request().url()).pathname)
     return route.fulfill({ status, body, contentType: 'application/json', headers: corsHeaders })
   })

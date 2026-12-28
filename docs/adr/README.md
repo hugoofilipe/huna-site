@@ -10,6 +10,7 @@ Architecture decision records (ADRs) capture significant choices, their context 
 | [ADR-0002](0002-use-supabase-for-camera-access-and-data.md) | Accepted | Use Supabase for camera authentication, authorization and catalog data. |
 | [ADR-0003](0003-use-huna-pt-as-the-canonical-address.md) | Accepted | Use `huna.pt` as the only canonical address. |
 | [ADR-0004](0004-use-a-small-custom-supabase-client.md) | Accepted | Use a small custom Supabase client for the legacy bundler. |
+| [ADR-0005](0005-send-member-emails-from-a-supabase-function.md) | Accepted | Send member emails from a Supabase function, authorized by the database. |
 
 ## When to write an ADR
 

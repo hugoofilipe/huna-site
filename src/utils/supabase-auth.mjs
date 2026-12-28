@@ -1,7 +1,7 @@
 // Minimal Supabase Auth (GoTrue) and PostgREST client for the camera sign-in.
 // The official SDK targets newer bundlers than this Quasar 1 / webpack 4 app,
 // so this covers only what the app uses: email codes, Google with PKCE,
-// session refresh and calls to the database functions.
+// session refresh and calls to the database and server functions.
 
 export const SESSION_KEY = 'huna-auth-session'
 export const VERIFIER_KEY = 'huna-auth-pkce-verifier'
@@ -186,6 +186,12 @@ export function createAuthClient ({ url, key, fetch: fetchImpl, storage, crypto:
     async rpc (name, args = {}) {
       const token = await authorizedToken()
       return request('/rest/v1/rpc/' + encodeURIComponent(name), { method: 'POST', body: args, token })
+    },
+
+    // Server functions in supabase/functions.
+    async invoke (name, body = {}) {
+      const token = await authorizedToken()
+      return request('/functions/v1/' + encodeURIComponent(name), { method: 'POST', body, token })
     },
 
     // For callers that run the fetch themselves (the camera list loader).

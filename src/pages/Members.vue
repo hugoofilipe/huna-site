@@ -37,16 +37,28 @@
 
       <section v-if="isAdmin" class="members-card">
         <h2>Pedidos pendentes</h2>
+        <p v-if="detailsError" role="alert" class="members-error">Não foi possível carregar as respostas. {{ detailsError }}</p>
         <p v-if="!pendingMembers.length" class="members-muted">Não há pedidos à espera.</p>
         <div v-for="member in pendingMembers" :key="member.id" class="members-pending">
-          <div>
+          <div class="members-pending-person">
             <strong>{{ fullName(member) }}</strong>
             <div class="members-muted">{{ member.email }} · pediu em {{ formatDate(member.created_at) }}</div>
+            <div v-if="infoStatus(member)" class="members-muted">{{ infoStatus(member) }}</div>
+            <member-answers v-if="answered(member)" :details="detailsById[member.id]" />
           </div>
           <div>
             <q-btn unelevated no-caps class="members-primary" label="Aprovar" :disable="busyId === member.id" @click="approve(member)" />
-            <q-btn flat no-caps label="Recusar" :disable="busyId === member.id" @click="revoke(member)" />
+            <q-btn
+              flat
+              no-caps
+              label="Pedir informações"
+              :loading="askingId === member.id"
+              :disable="busyId === member.id || !canRequestInfo(member)"
+              @click="requestInfo(member)"
+            />
+            <q-btn flat no-caps label="Recusar" :disable="busyId === member.id" @click="refuse(member)" />
           </div>
+          <p v-if="infoError && infoErrorId === member.id" role="alert" class="members-error members-pending-error">{{ infoError }}</p>
         </div>
       </section>
 
@@ -105,7 +117,13 @@
             </thead>
             <tbody>
               <tr v-for="member in members" :key="member.id">
-                <td>{{ fullName(member) }}<span v-if="member.is_admin" class="members-muted"> · admin</span></td>
+                <td>
+                  {{ fullName(member) }}<span v-if="member.is_admin" class="members-muted"> · admin</span>
+                  <details v-if="answered(member)">
+                    <summary class="members-muted">Respostas</summary>
+                    <member-answers :details="detailsById[member.id]" />
+                  </details>
+                </td>
                 <td>{{ member.email }}</td>
                 <td>{{ statusLabel(member.status) }}</td>
                 <td>{{ member.invited_by ? memberName(member.invited_by) : 'Pedido direto' }}</td>
@@ -124,6 +142,18 @@
         </div>
       </section>
     </div>
+
+    <q-dialog v-model="refusalOpen">
+      <q-card>
+        <q-card-section v-if="refusing">
+          Recusar o pedido de {{ fullName(refusing) }}? {{ refusalWarning }}
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn v-close-popup flat no-caps label="Cancelar" />
+          <q-btn v-close-popup flat no-caps class="members-error" label="Recusar" @click="revoke(refusing)" />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
   </q-page>
 </template>
 
@@ -131,6 +161,8 @@
 import { authClient } from 'src/utils/auth-client.mjs'
 import { errorMessage, invitationLink, invitationState, isValidEmail, normalizeEmail } from 'src/utils/camera-access.mjs'
 import { copyText } from 'src/utils/clipboard.mjs'
+import { canRequestInfo, hasAnswers } from 'src/utils/member-details.mjs'
+import MemberAnswers from 'src/components/MemberAnswers.vue'
 
 const INVITATION_COLUMNS = 'id,email,invited_by,created_at,expires_at,accepted_by,accepted_at,revoked_at'
 const STATUS_LABELS = { active: 'Ativo', pending: 'Pendente', revoked: 'Sem acesso' }
@@ -138,10 +170,13 @@ const INVITATION_LABELS = { open: 'Por aceitar', accepted: 'Aceite', cancelled: 
 
 export default {
   name: 'Members',
+  components: { MemberAnswers },
   inject: ['account'],
   data () {
     return {
       members: [],
+      details: [],
+      detailsError: '',
       invitations: [],
       loadError: '',
       inviteEmail: '',
@@ -150,7 +185,13 @@ export default {
       createdLink: '',
       createdEmail: '',
       copied: false,
-      busyId: null
+      busyId: null,
+      askingId: null,
+      infoError: '',
+      infoErrorId: null,
+      refusing: null,
+      refusalOpen: false,
+      refusalWarning: ''
     }
   },
   computed: {
@@ -170,6 +211,11 @@ export default {
       const map = {}
       for (const member of this.members) map[member.id] = member
       return map
+    },
+    detailsById () {
+      const map = {}
+      for (const details of this.details) map[details.member_id] = details
+      return map
     }
   },
   created () {
@@ -181,12 +227,16 @@ export default {
       const client = authClient()
       try {
         const filter = this.isAdmin ? '' : '&invited_by=eq.' + encodeURIComponent(this.me.id)
-        const [invitations, members] = await Promise.all([
+        const [invitations, members, details] = await Promise.all([
           client.select('member_invitations', 'select=' + INVITATION_COLUMNS + '&order=created_at.desc' + filter),
-          this.isAdmin ? client.select('members', 'select=*&order=created_at.desc') : Promise.resolve([])
+          this.isAdmin ? client.select('members', 'select=*&order=created_at.desc') : Promise.resolve([]),
+          // Without the answers the rest of the page still works.
+          this.isAdmin ? client.select('member_details', 'select=*').catch(error => ({ error })) : Promise.resolve([])
         ])
         this.invitations = invitations || []
         this.members = members || []
+        this.detailsError = details && details.error ? errorMessage(details.error) : ''
+        if (!this.detailsError) this.details = details || []
       } catch (error) {
         this.loadError = errorMessage(error)
       }
@@ -238,6 +288,57 @@ export default {
 
     revoke (member) {
       return this.runAction(member.id, 'revoke_member', { p_member: member.id })
+    },
+
+    async requestInfo (member) {
+      this.busyId = this.askingId = member.id
+      this.infoError = ''
+      try {
+        await authClient().invoke('request-member-info', { member: member.id })
+        await this.load()
+      } catch (error) {
+        this.infoError = errorMessage(error)
+        this.infoErrorId = member.id
+      } finally {
+        this.busyId = this.askingId = null
+      }
+    },
+
+    // Refusing deletes the answers, so look for new ones first: they may have
+    // arrived after this page was loaded.
+    async refuse (member) {
+      this.busyId = member.id
+      let warning = ''
+      try {
+        const rows = await authClient().select('member_details', 'select=*&member_id=eq.' + encodeURIComponent(member.id))
+        const details = rows && rows[0]
+        this.details = this.details.filter(item => item.member_id !== member.id).concat(details || [])
+        if (hasAnswers(details)) warning = 'As respostas serão apagadas.'
+      } catch (error) {
+        warning = 'Não foi possível verificar se há respostas. Se houver, serão apagadas.'
+      } finally {
+        this.busyId = null
+      }
+      if (!warning) return this.revoke(member)
+      this.refusalWarning = warning
+      this.refusing = member
+      this.refusalOpen = true
+    },
+
+    answered (member) {
+      return hasAnswers(this.detailsById[member.id])
+    },
+
+    canRequestInfo (member) {
+      return canRequestInfo(this.detailsById[member.id])
+    },
+
+    infoStatus (member) {
+      const details = this.detailsById[member.id] || {}
+      return [
+        details.requested_at && 'Informações pedidas em ' + this.formatDate(details.requested_at),
+        details.answers_updated_at && 'Respondeu em ' + this.formatDate(details.answers_updated_at)
+      ].filter(Boolean).join(' · ')
     },
 
     cancelInvitation (invitation) {
@@ -328,6 +429,21 @@ export default {
   padding: 8px 0
   border-top: 1px solid #eeeeee
 
+.members-pending-person
+  flex: 1 1 320px
+  min-width: 0
+  overflow-wrap: anywhere
+
+.members-pending-error
+  flex-basis: 100%
+  margin: 0
+
 .members-table
   overflow-x: auto
+  summary
+    // The global reset hides the arrow.
+    display: list-item
+    cursor: pointer
+  .member-answers
+    min-width: 280px
 </style>

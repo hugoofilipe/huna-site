@@ -13,7 +13,7 @@ This directory describes the application as it exists today. Start here for the 
 
 ## System overview
 
-The production system is a static PWA. There is no application server or SSR process in this repository's production path.
+The production system is a static PWA. There is no application server or SSR process in this repository's production path. The only server-side code is one Supabase function that sends an email ([ADR-0005](adr/0005-send-member-emails-from-a-supabase-function.md)).
 
 ```mermaid
 flowchart LR
@@ -24,6 +24,9 @@ flowchart LR
   Browser -->|Auth: Google PKCE and email OTP| Auth[Supabase Auth]
   Browser -->|Bearer token: members, invitations, cameras| REST[Supabase PostgREST]
   REST --> DB[(Postgres + RLS + RPC functions)]
+  Browser -->|Admin asks for details| Fn[Supabase function request-member-info]
+  Fn -->|Caller's own token| REST
+  Fn -->|SMTP 465| Mail[mail.huna.pt]
   Browser -->|HLS / YouTube / forecast embeds| Media[External camera and forecast providers]
   Browser -->|Contact form| Contact[api.huna.pt/api/text-mail]
   Dev[Developer machine] -->|npm run build| Deploy[GitHub deploy_dev]
@@ -31,7 +34,7 @@ flowchart LR
   CP --> Static
 ```
 
-Cloudflare, the cPanel document root, Supabase hosted configuration, Google OAuth settings, the contact API and media providers are external systems. Their live configuration is not fully represented by this repository.
+Cloudflare, the cPanel document root, Supabase hosted configuration, Google OAuth settings, the mail server, the contact API and media providers are external systems. Their live configuration is not fully represented by this repository.
 
 ## Frontend organization
 
@@ -45,12 +48,12 @@ Cloudflare, the cPanel document root, Supabase hosted configuration, Google OAut
 
 - `signed-out`: Google or email-code sign-in.
 - `profile`: authenticated but missing a member profile/name.
-- `pending`: waiting for an invitation or admin approval.
+- `pending`: waiting for an invitation or admin approval. Also offers `MemberDetailsForm.vue`, the optional questions; it opens by itself when an admin has asked.
 - `active`: allowed to render the protected page.
 - `revoked`: access removed.
 - `loading`, `error` and `unconfigured`: explicit non-content states.
 
-`AccessGate.vue` also coordinates invitation storage, Google return-code exchange and restoration of the camera hash. `auth-client.mjs` creates one auth client per page so concurrent calls share token refresh.
+`AccessGate.vue` also coordinates invitation storage, Google return-code exchange and restoration of the camera hash. `auth-client.mjs` creates one auth client per page so concurrent calls share token refresh. `member-details.mjs` holds the questions' options, labels and validation for both the form and `/membros`; the database enforces the same rules.
 
 ### Camera page
 
@@ -68,13 +71,14 @@ Camera anchors are stable route fragments. Player source changes are serialized 
 
 ## Data and access model
 
-The migrations define three protected tables:
+The migrations define four protected tables:
 
 - `members`: profile, status (`pending`, `active`, `revoked`), admin flag and approval/invitation metadata.
 - `member_invitations`: single-use, email-bound, expiring invitations.
+- `member_details`: a pending person's optional answers and when an admin asked for them. Readable by that person and admins.
 - `cameras`: ordered camera/forecast records with unique anchors and an `enabled` flag.
 
-Row-level security limits reads. State changes go through security-definer RPC functions rather than direct table writes: registration, invitation creation/cancellation, approval and revocation. Only active members can read enabled cameras; admins can also read hidden rows. The browser never receives a service-role key.
+Row-level security limits reads. State changes go through security-definer RPC functions rather than direct table writes: registration, invitation creation/cancellation, member details, approval and revocation. Refusing a pending request deletes its answers. Only active members can read enabled cameras; admins can also read hidden rows. The browser never receives a service-role key.
 
 The camera list is fetched from PostgREST on page mount/reload with `cache: 'no-store'`, auth headers, a 15-second deadline and response validation. A loaded page deliberately keeps its list until reload; there is no polling or stale/offline camera-list fallback.
 
@@ -82,7 +86,7 @@ Stream URLs are authorization-gated by the application but are not made private 
 
 ## Local and production runtime differences
 
-`npm run dev` starts a local Supabase stack and an SPA dev server. `quasar.conf.js` proxies `/auth/v1` and `/rest/v1` to that stack, and `auth-client.mjs` selects same-origin local endpoints when the injected local key is present.
+`npm run dev` starts a local Supabase stack and an SPA dev server. `quasar.conf.js` proxies `/auth/v1`, `/rest/v1` and `/functions/v1` to that stack, and `auth-client.mjs` selects same-origin local endpoints when the injected local key is present.
 
 Production builds use `src/config/auth.mjs` and the hosted Supabase project. The production build is PWA mode, while the standard local sign-in workflow is SPA mode.
 

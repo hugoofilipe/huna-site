@@ -25,6 +25,15 @@
       podem consultar os registos de membros e convites para gerir o acesso; os membros que criam
       convites podem consultar os seus próprios convites.
     </p>
+    <p>
+      Enquanto um pedido de acesso aguarda aprovação, pode responder a algumas perguntas sobre si,
+      por iniciativa própria ou porque um administrador lhas pediu por email. O formulário é
+      opcional. Pode incluir o nome de utilizador do Instagram, o número de telemóvel, como conheceu
+      a Huna, quem lhe falou de nós, a sua relação com a Caparica, para que quer ver as câmaras e
+      outras informações que queira dar. Se indicar o nome de outra pessoa, faça-o apenas se ela
+      estiver de acordo. Usamos as respostas só para avaliar o pedido de acesso. Os administradores
+      podem consultá-las e, enquanto o pedido estiver pendente, pode vê-las e alterá-las no site.
+    </p>
 
     <h2>Contactos, cookies e serviços externos</h2>
     <p>
@@ -50,7 +59,7 @@
     <h2>Finalidades e fundamentos do tratamento</h2>
     <p>
       Tratamos os dados de conta necessários para disponibilizar e gerir o acesso que pediu.
-      Usamos os registos de acesso e de convites para proteger o serviço e gerir permissões, no
+      Usamos os registos de acesso e de convites, e as respostas sobre o pedido, para proteger o serviço e gerir permissões, no
       interesse legítimo da Huna. Tratamos os dados de contacto para responder a pedidos, incluindo
       diligências pré-contratuais quando pede informações sobre um serviço ou um orçamento.
       Quando o consentimento é necessário, pode retirá-lo sem afetar o tratamento anterior.
@@ -58,15 +67,21 @@
 
     <h2>Fornecedores e conservação</h2>
     <p>
-      A Supabase presta os serviços de autenticação e armazenamento de contas, pedidos de acesso
-      e convites. A Google intervém no início de sessão quando escolhe essa opção. Os fornecedores
+      A Supabase presta os serviços de autenticação e armazenamento de contas, pedidos de acesso,
+      respostas e convites. A Google intervém no início de sessão quando escolhe essa opção. Os fornecedores
       de correio eletrónico tratam os dados necessários para entregar códigos de acesso e
-      comunicações.
+      comunicações. Os emails a pedir mais informações são enviados pelo servidor de correio da
+      Huna, que guarda uma cópia na caixa geral@huna.pt.
     </p>
     <p>
       Os dados são conservados pelo tempo necessário para manter a conta, gerir o acesso, responder
       aos pedidos ou cumprir obrigações legais. Um convite expira após 14 dias; a expiração do
       convite impede a sua utilização, mas não equivale à eliminação do registo.
+    </p>
+    <p>
+      Se um pedido de acesso pendente for recusado, as respostas às perguntas são apagadas. Nos
+      restantes casos, são conservadas enquanto a conta existir. Depois da aprovação, pode pedir para
+      as ver, corrigir ou apagar através de <a href="mailto:geral@huna.pt">geral@huna.pt</a>.
     </p>
 
     <h2>Os seus direitos</h2>

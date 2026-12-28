@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as access from '../src/utils/camera-access.mjs'
+import * as memberDetails from '../src/utils/member-details.mjs'
 import { loadComponent } from './helpers/load-component.mjs'
 
 const { INVITATION_KEY, RETURN_HASH_KEY, errorMessage, invitationLink, invitationState, namesFromUser, resolveAccess, sessionUserId } = access
@@ -17,14 +18,19 @@ function memoryStorage (initial = {}) {
 
 const member = (overrides = {}) => ({ id: 'u1', first_name: 'Ana', last_name: 'Silva', email: 'ana@example.com', status: 'pending', is_admin: false, ...overrides })
 
-function fakeClient ({ session = { access_token: 'a.b.c', user: { id: 'u1', email: 'ana@example.com', user_metadata: {} } }, rows = [], register } = {}) {
+function fakeClient ({ session = { access_token: 'a.b.c', user: { id: 'u1', email: 'ana@example.com', user_metadata: {} } }, rows = [], details = [], register } = {}) {
   const calls = []
   return {
     calls,
     configured: true,
     session,
     async getSession () { calls.push(['getSession']); return this.session },
-    async select (table, query) { calls.push(['select', table, query]); return rows },
+    async select (table, query) {
+      calls.push(['select', table, query])
+      if (table !== 'member_details') return rows
+      if (this.detailsError) throw this.detailsError
+      return details
+    },
     async rpc (name, args) {
       calls.push(['rpc', name, args])
       return register ? register(args) : { member: member({ first_name: args.p_first_name, last_name: args.p_last_name }), invitation: 'none' }
@@ -93,6 +99,7 @@ function gate ({ client = fakeClient(), route = { path: '/caparica', query: {}, 
   }
   const options = loadComponent('src/components/AccessGate.vue', {
     ...access,
+    ...memberDetails,
     authClient: () => client,
     window,
     setInterval: () => 1,
@@ -225,4 +232,75 @@ test('signing out from the members page returns to the camera sign-in', async ()
   assert.equal(self.state, 'signed-out')
   assert.equal(self.account.member, null)
   assert.deepEqual(pushed, ['/caparica'])
+})
+
+const asked = { member_id: 'u1', requested_at: '2026-12-27T10:00:00Z', answered_at: null, answers_updated_at: null }
+const answered = { ...asked, answered_at: '2026-12-27T11:00:00Z', answers_updated_at: '2026-12-27T11:00:00Z' }
+
+test('pending people get their own details; others never ask for them', async () => {
+  const client = fakeClient({ rows: [member()], details: [asked] })
+  assert.equal((await resolveAccess(client)).details, asked)
+  assert.deepEqual(client.calls.at(-1), ['select', 'member_details', 'select=*&member_id=eq.u1'])
+  const active = fakeClient({ rows: [member({ status: 'active' })] })
+  await resolveAccess(active)
+  assert.ok(!active.calls.some(call => call[1] === 'member_details'))
+})
+
+test('the questions stay closed until opened, unless an admin asked', async () => {
+  const quiet = gate({ client: fakeClient({ rows: [member()] }) }).self
+  await quiet.start()
+  assert.equal(quiet.state, 'pending')
+  assert.equal(quiet.detailsOpen, false)
+  assert.equal(quiet.detailsRequested, false)
+
+  const { self } = gate({ client: fakeClient({ rows: [member()], details: [asked] }) })
+  await self.start()
+  assert.equal(self.detailsOpen, true)
+  assert.equal(self.detailsRequested, true)
+  self.detailsSaved(answered)
+  assert.equal(self.detailsOpen, false)
+  assert.equal(self.detailsRequested, false)
+  assert.equal(self.detailsAnswered, true)
+})
+
+test('checking again keeps the pending screen and shows a new request', async () => {
+  const details = []
+  const client = fakeClient({ rows: [member()], details })
+  const { self } = gate({ client })
+  await self.start()
+  self.detailsOpen = true
+  const states = []
+  const select = client.select
+  client.select = function (...args) { states.push(self.state); return select.apply(this, args) }
+  details.push(asked)
+  await self.checkAgain()
+  assert.deepEqual([...new Set(states)], ['pending'], 'the form is never taken off the screen')
+  assert.equal(self.detailsRequested, true)
+  assert.equal(self.detailsOpen, true)
+
+  client.select = async () => { const error = new Error('network_error'); error.code = 'network_error'; throw error }
+  await self.checkAgain()
+  assert.equal(self.state, 'pending')
+  assert.match(self.error, /Sem ligação/)
+  assert.equal(self.detailsOpen, true)
+})
+
+test('details that cannot be loaded do not block the pending screen or offer an empty form', async () => {
+  const client = fakeClient({ rows: [member()] })
+  client.detailsError = new Error('boom')
+  const { self } = gate({ client })
+  await self.start()
+  assert.equal(self.state, 'pending')
+  assert.equal(self.detailsFailed, true)
+  client.detailsError = null
+  await self.checkAgain()
+  assert.equal(self.detailsFailed, false)
+})
+
+test('signing out forgets the details', async () => {
+  const { self } = gate({ client: fakeClient({ rows: [member()], details: [asked] }) })
+  await self.start()
+  await self.signOut()
+  assert.equal(self.details, null)
+  assert.equal(self.detailsOpen, false)
 })

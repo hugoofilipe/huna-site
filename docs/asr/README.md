@@ -16,13 +16,13 @@ ADRs link to these identifiers. Update an ASR when the observable requirement ch
 
 ## ASR-02 — Camera access is enforced by the database
 
-**Requirement.** `/caparica` and `/membros` render member content only for an active member. Postgres RLS restricts reads, and security-definer RPC functions control registration, invitations, approval and revocation. Users cannot approve themselves.
+**Requirement.** `/caparica` and `/membros` render member content only for an active member. Postgres RLS restricts reads, and security-definer RPC functions control registration, invitations, member details, approval and revocation. Users cannot approve themselves.
 
 **Why.** Hiding UI is not an authorization boundary. The publishable Supabase key is visible to every browser.
 
-**Acceptance.** Signed-out, pending and revoked users receive no enabled-camera rows. Non-admin members see only their own invitations. Admin-only member lists and actions are rejected by the database for non-admins.
+**Acceptance.** Signed-out, pending and revoked users receive no enabled-camera rows. Non-admin members see only their own invitations and details. Details can be changed only by the person, while pending, and are deleted when the request is refused. Admin-only member lists and actions are rejected by the database for non-admins, including when they arrive through a server function.
 
-**Related.** [ADR-0002](../adr/0002-use-supabase-for-camera-access-and-data.md), [camera sign-in](../camera-sign-in.md)
+**Related.** [ADR-0002](../adr/0002-use-supabase-for-camera-access-and-data.md), [ADR-0005](../adr/0005-send-member-emails-from-a-supabase-function.md), [camera sign-in](../camera-sign-in.md)
 
 ## ASR-03 — Camera identity survives asynchronous playback changes
 
@@ -76,7 +76,7 @@ ADRs link to these identifiers. Update an ASR when the observable requirement ch
 
 ## ASR-08 — Public configuration contains no privileged secrets
 
-**Requirement.** Only the Supabase project URL and publishable/anon key belong in frontend configuration. Service-role keys, personal access tokens, provider secrets and cPanel/Cloudflare credentials must never be committed.
+**Requirement.** Only the Supabase project URL and publishable/anon key belong in frontend configuration. Service-role keys, personal access tokens, provider secrets, mailbox passwords and cPanel/Cloudflare credentials must never be committed. Server functions read their secrets from Supabase.
 
 **Why.** All frontend configuration is downloadable by users.
 

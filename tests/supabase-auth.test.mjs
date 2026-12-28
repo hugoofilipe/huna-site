@@ -139,6 +139,17 @@ test('database calls carry the user token; without a session they are refused lo
   assert.equal(calls[1].method, 'GET')
 })
 
+test('server functions get the user token and report their own error codes', async () => {
+  const storage = memoryStorage()
+  storage.setItem(SESSION_KEY, JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: NOW / 1000 + 3600 }))
+  const { auth, calls } = client(() => ({ status: 502, body: { code: 'send_failed', message: 'send_failed' } }), { storage })
+  await assert.rejects(auth.invoke('request-member-info', { member: 'd' }), { code: 'send_failed', status: 502 })
+  assert.equal(calls[0].url, 'https://project.supabase.co/functions/v1/request-member-info')
+  assert.equal(calls[0].method, 'POST')
+  assert.deepEqual(calls[0].body, { member: 'd' })
+  assert.equal(calls[0].headers.Authorization, 'Bearer t')
+})
+
 test('database errors keep the message raised by the function', async () => {
   const storage = memoryStorage()
   storage.setItem(SESSION_KEY, JSON.stringify({ access_token: 't', refresh_token: 'r', expires_at: NOW / 1000 + 3600 }))

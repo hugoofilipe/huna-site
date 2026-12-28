@@ -10,7 +10,7 @@ The application uses Quasar 1 and webpack 4. The official Supabase JavaScript SD
 
 ## Decision
 
-Implement `src/utils/supabase-auth.mjs` as a small fetch-based client covering email OTP, Google PKCE, code exchange, session persistence/refresh, sign-out, table selects and RPC calls. `auth-client.mjs` creates one client per page so concurrent requests share a refresh.
+Implement `src/utils/supabase-auth.mjs` as a small fetch-based client covering email OTP, Google PKCE, code exchange, session persistence/refresh, sign-out, table selects, RPC calls and calls to the project's own server functions. `auth-client.mjs` creates one client per page so concurrent requests share a refresh.
 
 Use S256 PKCE where `crypto.subtle` is available and the plain challenge only as the compatibility fallback for plain-HTTP LAN previews. Store the session in local storage and the PKCE verifier for the return exchange. Reject unconfigured or unauthenticated protected calls locally.
 
