@@ -37,11 +37,12 @@ The link in the email comes from the `SITE_URL` setting, never from the request.
 - If the email is sent but recording it fails, the same email could be sent again.
 - After a failed send, the admin waits up to 2 minutes.
 - A change of mailbox password must also be made in the function secrets.
-- Local Supabase answers CORS checks itself, so the function's list of allowed sites must be checked in production.
+- Local Supabase answers CORS checks itself, so a change to the function's list of allowed sites must be checked in production.
 
 ## Verification
 
 - `supabase/migrations/20261227000000_member_details.sql` defines the permission checks and limits.
 - `tests/request-member-info.test.mjs` covers the email text, escaping, allowed sites and error codes. `tests/members-page.test.mjs` covers the admin's side.
 - On 27 December 2026 a temporary function confirmed that Supabase can sign in to the mail server. No email was sent.
+- On 28 December 2026 the deployed function allowed only the Huna sites and refused callers who were not signed in.
 - [Camera sign-in](../camera-sign-in.md#checking-the-database-rules-by-hand) lists the manual database checks.

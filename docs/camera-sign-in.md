@@ -91,9 +91,11 @@ If the mailbox password changes, update `SMTP_PASSWORD` too. These are separate 
 
 Deploy the database and function before the site; the older site keeps working with them.
 
+The migration commands act on the **local** database unless you add `--remote` (checked with CLI 3.8.0).
+
 1. `npx supabase link --project-ref <project-ref>`.
-2. **First time only.** The first two migrations were run in the SQL Editor, so the CLI does not know about them. Check with `npx supabase migration list`, confirm that the hosted database matches them, then run `npx supabase migration repair --status applied 20261221000000 20261221000100`. Skipping this makes the next step try to run them again.
-3. `npx supabase db push --dry-run` must list only new migrations. Then run `npx supabase db push`.
+2. `npx supabase migration list --remote` must show every older migration as applied. The first two were run in the SQL Editor and added to this history on 28 December 2026. For another project set up by hand, confirm that its database matches the files, then mark them with `npx supabase migration repair <version> --status applied --remote`.
+3. `npx supabase db push --dry-run --remote` must list only new migrations. Then run `npx supabase db push --remote`.
 4. Set any missing function secret with `npx supabase secrets set`. Avoid typing the password into the command line, where it stays in the shell history.
 5. `npx supabase functions deploy request-member-info`. Keep `verify_jwt` on (the default).
 6. Publish the site as described in the [README](../README.md#build-and-publish), then send a test request to a pending test account.
