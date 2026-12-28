@@ -53,7 +53,7 @@ Cloudflare, the cPanel document root, Supabase hosted configuration, Google OAut
 - `revoked`: access removed.
 - `loading`, `error` and `unconfigured`: explicit non-content states.
 
-`AccessGate.vue` also coordinates invitation storage, Google return-code exchange and restoration of the camera hash. `auth-client.mjs` creates one auth client per page so concurrent calls share token refresh. `member-details.mjs` holds the questions' options, labels and validation for both the form and `/membros`; the database enforces the same rules.
+`AccessGate.vue` also coordinates invitation storage, Google return-code exchange and restoration of the camera hash. `auth-client.mjs` creates one auth client per page so concurrent calls share token refresh. `member-details.mjs` holds the questions' options, labels and validation for both the form and `/membros`; the database enforces the same rules. `MemberAnswers.vue` lists the answers on `/membros`.
 
 ### Camera page
 
