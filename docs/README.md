@@ -64,6 +64,7 @@ Cloudflare, the cPanel document root, Supabase hosted configuration, Google OAut
 - `VideoPlayer.vue` owns Video.js HLS playback, source transitions, fullscreen, capture and sharing.
 - `VideoYoutube.vue` provides YouTube playback and text/link sharing; cross-origin iframe frames cannot be captured.
 - `SocialSharing.vue` prepares canonical `https://huna.pt` links and WhatsApp/native sharing.
+- `member-metrics.mjs` times the section on screen and queues usage events; `Cam4.vue` feeds it and the players only report their failures. `/membros` shows the reports to admins (`MemberStats.vue`).
 - `camera-navigation.mjs`, `camera-route.mjs` and `header-clearance.mjs` isolate navigation and layout rules.
 - `weather-widget.mjs` loads the external weather integration.
 
@@ -71,11 +72,12 @@ Camera anchors are stable route fragments. Player source changes are serialized 
 
 ## Data and access model
 
-The migrations define four protected tables:
+The migrations define five protected tables:
 
 - `members`: profile, status (`pending`, `active`, `revoked`), admin flag and approval/invitation metadata.
 - `member_invitations`: single-use, email-bound, expiring invitations.
 - `member_details`: a pending person's optional answers and when an admin asked for them. Readable by that person and admins.
+- `member_events`: active members' visits to `/caparica`, time per section and stream failures, kept for 12 months. Readable only by active admins, through report functions. See [usage metrics](../supabase/README.md#usage-metrics).
 - `cameras`: ordered camera/forecast records with unique anchors and an `enabled` flag.
 
 Row-level security limits reads. State changes go through security-definer RPC functions rather than direct table writes: registration, invitation creation/cancellation, member details, approval and revocation. Refusing a pending request deletes its answers. Only active members can read enabled cameras; admins can also read hidden rows. The browser never receives a service-role key.

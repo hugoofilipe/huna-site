@@ -22,6 +22,7 @@ The camera list is protected too: it lives in the `cameras` table and the databa
    - [`20261221000000_camera_members.sql`](../supabase/migrations/20261221000000_camera_members.sql): members and invitations
    - [`20261221000100_cameras.sql`](../supabase/migrations/20261221000100_cameras.sql): the camera list, already filled with the 26 cameras from `api.huna.pt/urllinks.json` (21 December 2026)
    - [`20261227000000_member_details.sql`](../supabase/migrations/20261227000000_member_details.sql): answers from pending people. On the existing project, apply this one with the CLI instead: see [Deploying](#deploying)
+   - [`20261228000000_member_events.sql`](../supabase/migrations/20261228000000_member_events.sql): camera-page usage metrics. Check [`pg_cron`](../supabase/README.md#usage-metrics) first
 3. **Email codes.** In **Authentication → Emails → Templates**, edit both **Magic link** and **Confirm signup** so they send the code instead of a link, for example:
 
    ```html
@@ -89,7 +90,7 @@ If the mailbox password changes, update `SMTP_PASSWORD` too. These are separate 
 
 ### Deploying
 
-Deploy the database and function before the site; the older site keeps working with them.
+Deploy the database and function before the site; the older site keeps working with them. Before pushing the usage-metrics migration, check [`pg_cron`](../supabase/README.md#usage-metrics).
 
 The migration commands act on the **local** database unless you add `--remote` (checked with CLI 3.8.0).
 
