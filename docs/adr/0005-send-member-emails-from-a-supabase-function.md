@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-12-28
-- Related ASRs: ASR-01, ASR-02, ASR-08
+- Related ASRs: ASR-01, ASR-02, ASR-08, ASR-10
 
 ## Context
 

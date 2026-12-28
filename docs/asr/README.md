@@ -12,7 +12,7 @@ ADRs link to these identifiers. Update an ASR when the observable requirement ch
 
 **Acceptance.** `/caparica?convite=test` on `www` reaches the same path/query on the apex. Camera fragments survive browser redirect/navigation. New code does not generate `www` URLs.
 
-**Related.** [ADR-0003](../adr/0003-use-huna-pt-as-the-canonical-address.md)
+**Related.** [ADR-0003](../adr/0003-use-huna-pt-as-the-canonical-address.md), [ADR-0005](../adr/0005-send-member-emails-from-a-supabase-function.md)
 
 ## ASR-02 — Camera access is enforced by the database
 
@@ -21,6 +21,8 @@ ADRs link to these identifiers. Update an ASR when the observable requirement ch
 **Why.** Hiding UI is not an authorization boundary. The publishable Supabase key is visible to every browser.
 
 **Acceptance.** Signed-out, pending and revoked users receive no enabled-camera rows. Non-admin members see only their own invitations and details. Details can be changed only by the person, while pending, and are deleted when the request is refused. Admin-only member lists and actions are rejected by the database for non-admins, including when they arrive through a server function.
+
+**Verification.** `tests/camera-access.test.mjs`, `tests/members-page.test.mjs` and `tests/supabase-auth.test.mjs` cover the client. The database rules are [checked by hand](../camera-sign-in.md#checking-the-database-rules-by-hand).
 
 **Related.** [ADR-0002](../adr/0002-use-supabase-for-camera-access-and-data.md), [ADR-0005](../adr/0005-send-member-emails-from-a-supabase-function.md), [camera sign-in](../camera-sign-in.md)
 
@@ -82,7 +84,7 @@ ADRs link to these identifiers. Update an ASR when the observable requirement ch
 
 **Acceptance.** RLS/RPC remains effective with a public key. Local `.env` files are ignored. Documentation and logs do not disclose tokens or member/session data.
 
-**Related.** [ADR-0002](../adr/0002-use-supabase-for-camera-access-and-data.md), [Supabase README](../../supabase/README.md)
+**Related.** [ADR-0002](../adr/0002-use-supabase-for-camera-access-and-data.md), [ADR-0005](../adr/0005-send-member-emails-from-a-supabase-function.md), [Supabase README](../../supabase/README.md)
 
 ## ASR-09 — Local builds and publication are distinguishable
 
@@ -90,6 +92,18 @@ ADRs link to these identifiers. Update an ASR when the observable requirement ch
 
 **Why.** The legacy `npm run build` command publishes, and a Git push alone does not update the live site.
 
-**Acceptance.** `npm run build:local` writes only `dist/pwa`. `npm run build` pushes `deploy_dev`. Release verification checks the live hashed assets and affected routes after the cPanel pull.
+**Acceptance.** `npm run build:local` writes only `dist/pwa`. `npm run build` pushes `deploy_dev`. After the cPanel pull, release verification checks that the public hostname serves the deployed hashed assets and service worker at their normal URLs, and that affected routes load in a fresh browser.
 
 **Related.** [ADR-0001](../adr/0001-deploy-a-static-pwa-through-cpanel.md), [root README](../../README.md#build-and-publish)
+
+## ASR-10 — Applicants' personal data is limited and removable
+
+**Requirement.** The details a pending person gives are optional as a whole, used only to decide on the request, and readable only by that person and admins. Refusing the request deletes them. Otherwise they are kept while the account exists, and can be corrected or deleted on request. The privacy policy describes what is collected.
+
+**Why.** The answers include personal data, such as a phone number, an Instagram account and possibly another person's name.
+
+**Acceptance.** A person can change their answers only while pending. Refusal removes the row; removing access from an active member does not. A new question or a new use of the answers updates the privacy policy in the same change. The email copy kept in `geral@huna.pt` is named in that policy.
+
+**Verification.** `tests/member-details.test.mjs` and `tests/members-page.test.mjs` cover the client. Access and deletion are [checked by hand](../camera-sign-in.md#checking-the-database-rules-by-hand). See [correcting or deleting answers](../camera-sign-in.md#correcting-or-deleting-an-approved-members-answers).
+
+**Related.** [ADR-0005](../adr/0005-send-member-emails-from-a-supabase-function.md)

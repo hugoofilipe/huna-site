@@ -16,6 +16,8 @@ Use Supabase Auth for Google PKCE and email OTP, and Postgres/PostgREST for `mem
 
 The frontend stores only the project URL and publishable key. Service-role credentials are prohibited.
 
+Later addition (28 December 2026): `supabase/migrations/20261227000000_member_details.sql` adds the `member_details` table for pending people's answers, under the same rules. [ADR-0005](0005-send-member-emails-from-a-supabase-function.md) adds the one server function, for email.
+
 ## Consequences
 
 ### Positive

@@ -30,12 +30,12 @@ Prerequisites:
 
 - Node.js 18+ is recommended for the current test suite.
 - Docker is required for the local Supabase stack.
-- Dependencies are installed with `npm ci`.
+- Yarn 1. Install from `yarn.lock`; `npm ci` fails because `package-lock.json` is out of sync.
 
 Start the app with local sign-in:
 
 ```sh
-npm ci
+yarn --frozen-lockfile
 npm run dev
 ```
 
@@ -126,7 +126,7 @@ Optional browser tests require Playwright/Chromium and a running preview. `PLAYW
 3. Commit the source changes and tag the release when using the project's tagged-release workflow.
 4. Run `npm run build`. This builds `dist/pwa`, replaces the generated files on a clone of `deploy_dev`, commits them as `Deploy PWA build`, and pushes the branch.
 5. In cPanel **Git Version Control**, pull `deploy_dev` into the repository serving the desired document root. Verify `2021.huna.pt` first when using the preview workflow, then publish/pull the root path.
-6. Verify the live HTML references the new hashed assets and test the affected routes.
+6. Verify the live HTML references the new hashed assets. Fetch them from the public hostname without a cache-busting query and check their content types and contents, then test the affected routes in a fresh browser. See [the release cache checks](docs/adr/0001-deploy-a-static-pwa-through-cpanel.md#release-cache-checks) if the main site and preview behave differently.
 
 A merge or a push to `deploy_dev` alone does not update the live document root. Do not clear users' storage as an update procedure.
 

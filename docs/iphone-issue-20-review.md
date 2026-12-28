@@ -1,5 +1,7 @@
 # Issue #20 — iPhone review and pending sign-off
 
+> **Historical record (24 October 2026).** It describes the app as it was then: `/cam` now redirects to `/caparica`, `/peniche` no longer exists and sign-in has changed. For current routes and setup, see the [README](../README.md).
+
 ## Status / support scope
 
 The [issue](https://github.com/hugoofilipe/huna-site/issues/20) contains only a general report; **no reporter reproduction or physical iPhone has been provided**. The defects below were reproduced in an iPhone-like *desktop Playwright WebKit context* (not Safari on an iPhone). The project's current build advertises iOS 15+ in Browserslist, but the oldest supported iOS version and required browsers **still need agreement**. No comment, PR, release, or deployment was published.
