@@ -114,8 +114,30 @@
         <h1>Pedido enviado</h1>
         <p v-if="notice" role="alert" class="access-note">{{ notice }}</p>
         <p>O teu pedido de acesso aguarda aprovação. Se um membro te convidar, abre o link do convite e o acesso fica ativo de imediato.</p>
+
+        <p v-if="detailsFailed" role="alert" class="access-small">Não foi possível carregar as perguntas sobre o teu pedido. Verifica novamente daqui a pouco.</p>
+        <div v-else class="access-details">
+          <p v-if="detailsRequested" class="access-note">Precisamos de mais alguma informação para decidir o teu pedido. Responde às perguntas abaixo.</p>
+          <member-details-form
+            v-if="detailsOpen"
+            :details="details"
+            @saved="detailsSaved"
+            @cancel="detailsOpen = false"
+            @not-pending="load"
+          />
+          <template v-else-if="detailsAnswered && !detailsRequested">
+            <p role="status" class="access-note">Obrigado! Recebemos as tuas respostas.</p>
+            <q-btn flat no-caps label="Editar respostas" @click="detailsOpen = true" />
+          </template>
+          <template v-else>
+            <p v-if="!detailsRequested" class="access-small">Se quiseres, conta-nos um pouco sobre ti. Ajuda-nos a decidir o teu pedido.</p>
+            <q-btn no-caps unelevated class="access-primary" :label="detailsRequested ? 'Responder às perguntas' : 'Responder a algumas perguntas (opcional)'" @click="detailsOpen = true" />
+          </template>
+        </div>
+
         <p class="access-small">Entraste como {{ account.email }}.</p>
-        <q-btn flat no-caps label="Verificar novamente" @click="load" />
+        <p v-if="error" role="alert" class="access-error">{{ error }}</p>
+        <q-btn flat no-caps label="Verificar novamente" :loading="checking" @click="checkAgain" />
         <q-btn flat no-caps label="Sair" @click="signOut" />
       </template>
 
@@ -135,6 +157,8 @@ import {
   INVITATION_KEY, RETURN_HASH_KEY, INVITATION_PARAM, errorMessage, isValidEmail, normalizeEmail,
   namesFromUser, register, resolveAccess
 } from 'src/utils/camera-access.mjs'
+import { awaitingAnswer, hasAnswers } from 'src/utils/member-details.mjs'
+import MemberDetailsForm from './MemberDetailsForm.vue'
 
 const RESEND_SECONDS = 60
 const INVALID_INVITATION = 'O convite não é válido para este email: pode ter expirado, já ter sido usado ou ser para outro endereço. O teu pedido ficou a aguardar aprovação.'
@@ -154,6 +178,7 @@ function storageSet (storage, key, value) {
 
 export default {
   name: 'AccessGate',
+  components: { MemberDetailsForm },
   provide () {
     return { account: this.account }
   },
@@ -170,6 +195,10 @@ export default {
       hasInvitation: false,
       firstName: '',
       lastName: '',
+      checking: false,
+      details: null,
+      detailsFailed: false,
+      detailsOpen: false,
       account: {
         member: null,
         email: '',
@@ -186,6 +215,12 @@ export default {
     },
     profileValid () {
       return !!this.firstName.trim() && !!this.lastName.trim()
+    },
+    detailsRequested () {
+      return awaitingAnswer(this.details)
+    },
+    detailsAnswered () {
+      return hasAnswers(this.details)
     }
   },
   created () {
@@ -242,6 +277,25 @@ export default {
       }
     },
 
+    // Unlike load(), keeps the pending screen up, with anything being typed.
+    async checkAgain () {
+      this.checking = true
+      this.error = ''
+      try {
+        const result = await resolveAccess(authClient(), storageGet(window.localStorage, INVITATION_KEY))
+        if (!this.disposed) this.apply(result)
+      } catch (error) {
+        if (!this.disposed) this.error = errorMessage(error)
+      } finally {
+        this.checking = false
+      }
+    },
+
+    detailsSaved (details) {
+      this.details = details
+      this.detailsOpen = false
+    },
+
     apply (result) {
       this.account.member = result.member || null
       this.account.email = (result.user && result.user.email) || (result.member && result.member.email) || ''
@@ -255,8 +309,22 @@ export default {
         if (!this.firstName) this.firstName = names.firstName
         if (!this.lastName) this.lastName = names.lastName
       }
+      if (result.state === 'pending') {
+        // A failed reload keeps an open form; it already has its answers.
+        this.detailsFailed = !!result.detailsFailed && !this.detailsOpen
+        if (!result.detailsFailed) this.details = result.details || null
+        if (awaitingAnswer(this.details)) this.detailsOpen = true
+      } else {
+        this.clearDetails()
+      }
       if (result.state !== 'signed-out') this.error = ''
       this.state = result.state
+    },
+
+    clearDetails () {
+      this.details = null
+      this.detailsFailed = false
+      this.detailsOpen = false
     },
 
     async signInWithGoogle () {
@@ -345,6 +413,7 @@ export default {
       this.error = ''
       this.firstName = ''
       this.lastName = ''
+      this.clearDetails()
       this.state = 'signed-out'
       if (this.$route.path !== '/caparica') this.$router.push('/caparica').catch(() => {})
     }
@@ -401,6 +470,9 @@ export default {
 
 .access-error
   color: #b00020
+
+.access-details
+  margin: 16px 0
 
 .access-primary
   background: #00704A

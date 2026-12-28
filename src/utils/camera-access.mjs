@@ -24,7 +24,13 @@ const MESSAGES = {
   invalid_email: 'Este email não é válido.',
   already_member: 'Esta pessoa já tem acesso às câmaras.',
   too_many_invitations: 'Atingiste o limite de 20 convites por dia.',
-  not_allowed: 'Não tens permissão para esta ação.'
+  not_allowed: 'Não tens permissão para esta ação.',
+  invalid_details: 'Verifica as respostas e tenta novamente.',
+  not_pending: 'Este pedido já não está pendente. Atualiza a página.',
+  already_requested: 'Já foi enviado um pedido de informações nas últimas 24 horas.',
+  request_in_progress: 'Houve uma tentativa de envio há instantes. Aguarda 2 minutos e tenta novamente.',
+  send_failed: 'Não foi possível enviar o email. Aguarda 2 minutos e tenta novamente.',
+  sent_not_recorded: 'O email foi enviado, mas não ficou registado. Não é preciso pedir outra vez.'
 }
 
 export function errorMessage (error) {
@@ -87,7 +93,17 @@ export async function resolveAccess (client, invitation) {
     member = result.member
     invitationResult = result.invitationResult
   }
-  return { state: member.status, member, user, invitationResult }
+  const result = { state: member.status, member, user, invitationResult }
+  if (member.status === 'pending') {
+    try {
+      const details = await client.select('member_details', 'select=*&member_id=eq.' + encodeURIComponent(id))
+      result.details = (details && details[0]) || null
+    } catch (error) {
+      // The request itself is fine; only the optional questions are unavailable.
+      result.detailsFailed = true
+    }
+  }
+  return result
 }
 
 export function invitationLink (origin, token) {
