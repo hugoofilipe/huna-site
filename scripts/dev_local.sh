@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Local development with sign-in: starts the local Supabase (Docker) if needed,
-# then the Quasar dev server. The dev server forwards /auth/v1 and /rest/v1 to
-# Supabase, so a single port is enough (tunnels, OpenChamber preview, phones).
+# then the Quasar dev server. The dev server forwards /auth/v1, /rest/v1 and
+# /functions/v1 to Supabase, so a single port is enough (tunnels, OpenChamber
+# preview, phones).
 # When the dev server stops (Ctrl+C, OpenChamber's stop button, closed
 # terminal), Supabase is stopped too if this script started it. Data is kept.
 set -euo pipefail
@@ -12,6 +13,11 @@ cd "$ROOT_DIR"
 if ! docker info >/dev/null 2>&1; then
   echo "Docker is not running. Start Docker Desktop and run this again." >&2
   exit 1
+fi
+
+# Supabase reads this when it starts: function emails then go to Mailpit.
+if [[ ! -f supabase/functions/.env ]]; then
+  cp supabase/functions/.env.example supabase/functions/.env
 fi
 
 STARTED_SUPABASE=0
@@ -48,7 +54,7 @@ if [[ "${NODE_OPTIONS:-}" != *"--openssl-legacy-provider"* ]]; then
   export NODE_OPTIONS="${NODE_OPTIONS:+$NODE_OPTIONS }--openssl-legacy-provider"
 fi
 
-echo "Local Supabase: $API_URL (sign-in codes arrive in Mailpit: $MAILPIT_URL)"
+echo "Local Supabase: $API_URL (emails arrive in Mailpit: $MAILPIT_URL)"
 # Run in the background and wait, so a stop signal reaches the cleanup above.
 "$ROOT_DIR/node_modules/.bin/quasar" dev -m spa --port "${PORT:-8080}" &
 DEV_PID=$!
