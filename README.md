@@ -18,7 +18,7 @@ Source for [huna.pt](https://huna.pt): Huna's public website and the members-onl
 - Vue 2, Quasar 1 and Vue Router in history mode
 - Static PWA using Workbox `GenerateSW`
 - Video.js for HLS cameras and `vue-lazytube` for YouTube cameras
-- Supabase Auth, PostgREST and Postgres row-level security
+- Supabase Auth, PostgREST, Postgres row-level security and one server function for email
 - Node.js test runner for component and utility regression tests
 - GitHub `deploy_dev` branch plus a manual cPanel pull for publication
 
@@ -39,7 +39,7 @@ npm ci
 npm run dev
 ```
 
-This starts local Supabase with the migrations and code-only email template, then starts the Quasar SPA dev server on port 8080. Auth and REST requests are proxied through that same origin. Email codes are available in Mailpit at `http://127.0.0.1:54324`; the local dashboard is at `http://127.0.0.1:54323`.
+This starts local Supabase with the migrations and code-only email template, then starts the Quasar SPA dev server on port 8080. Auth, REST and server-function requests are proxied through that same origin. All local emails arrive in Mailpit at `http://127.0.0.1:54324`; the local dashboard is at `http://127.0.0.1:54323`.
 
 Use `PORT=8090 npm run dev` for another port. If the script started Supabase, stopping the dev server stops Supabase while retaining its data. `npx supabase stop` also stops it manually.
 
@@ -88,7 +88,7 @@ src/
 src-pwa/            Service-worker registration behavior
 public/             Static images, icons and other public assets
 scripts/            Local development, build/deploy and asset-generation scripts
-supabase/           Local config, email template and database migrations
+supabase/           Local config, email template, database migrations and server functions
 tests/              Node regression tests and optional browser checks
 docs/               Architecture, decisions and operational guides
 ```
@@ -115,7 +115,7 @@ npm run lint
 npm run build:local
 ```
 
-The Node tests execute actual Vue component scripts with controlled browser/player doubles. They cover auth, invitations, camera loading and deep links, playback/fullscreen identity, capture, sharing, PWA registration, feature switches and layout behavior.
+The Node tests execute actual Vue component scripts with controlled browser/player doubles. They cover auth, invitations, member details, camera loading and deep links, playback/fullscreen identity, capture, sharing, PWA registration, feature switches and layout behavior.
 
 Optional browser tests require Playwright/Chromium and a running preview. `PLAYWRIGHT_MODULE` can point to an existing Playwright installation. `BASE_URL` defaults to `http://localhost:8093`; some camera checks also require `ffmpeg` and network access to the weather provider. Physical-device behavior still needs a real-device check.
 
