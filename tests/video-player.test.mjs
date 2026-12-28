@@ -420,7 +420,7 @@ test('paused and playing switches preserve intent and commit only on readiness',
     assert.equal(c.proxiedSrc, 'https://new.example/live')
     assert.equal(f.player.paused(), !playing)
     assert.equal(f.timers.size, 0)
-    assert.equal(f.listeners.get('error').size, 0)
+    assert.equal(f.listeners.get('error').size, 1, 'only the stream failure listener stays')
   }
 })
 
@@ -482,7 +482,7 @@ test('synchronous load failure and rejected play clean up and restore prior sour
     assert.equal(f.player.paused(), false)
     assert.equal(c.sourceChanging, false)
     assert.equal(f.timers.size, 0)
-    assert.equal(f.listeners.get('error').size, 0)
+    assert.equal(f.listeners.get('error').size, 1, 'only the stream failure listener stays')
   }
 })
 
@@ -710,4 +710,37 @@ test('displayed identity drives copy/share; capability and loading gate capture'
   assert.equal(capture.attrsMap['aria-label'], 'Capturar imagem')
   const copy = all.find(node => node.attrsMap?.label === 'Copiar link')
   assert.equal(copy.attrsMap[':disable'], 'sourceChanging')
+})
+
+const streamErrors = f => f.emitted.filter(event => event[0] === 'stream-error').map(event => event[1].userInitiated)
+
+test('a player error is reported, unless the load was only cancelled or the source is changing', async () => {
+  const f = fixture()
+  f.player.error = () => ({ code: 1 })
+  f.player.emit('error')
+  assert.deepEqual(streamErrors(f), [])
+  f.player.error = () => ({ code: 4 })
+  f.player.emit('error')
+  assert.deepEqual(streamErrors(f), [false])
+  assert.equal(f.component.streamFailed, true)
+  f.player.emit('playing')
+  assert.equal(f.component.streamFailed, false, 'a stream that recovered is not reported later')
+
+  const switching = f.component.changeCameraSource('https://broken.example/live', 'video/new')
+  assert.equal(f.component.streamFailed, false)
+  f.player.emit('error')
+  await assert.rejects(switching, { code: 'SOURCE_LOAD_ERROR' })
+  assert.deepEqual(streamErrors(f), [false], 'the page reports a failed switch for the camera it attempted')
+  assert.equal(f.component.streamFailed, false)
+})
+
+test('blocked autoplay is not a stream failure; an unplayable source on request is', async () => {
+  for (const [name, userInitiated, expected] of [
+    ['NotAllowedError', true, []], ['AbortError', true, []], ['NotSupportedError', false, []], ['NotSupportedError', true, [true]]
+  ]) {
+    const f = fixture()
+    f.player.play = () => Promise.reject(Object.assign(new Error(name), { name }))
+    await f.component.play(userInitiated)
+    assert.deepEqual(streamErrors(f), expected, name + ' ' + userInitiated)
+  }
 })

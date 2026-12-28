@@ -77,6 +77,7 @@ limpar erros
           @next-camera="navigateCamera($event, 1)"
           @fullscreen-change="onFullscreenChange"
           @playback-intent="cancelDeepLink"
+          @stream-error="onStreamError"
           ref="webcamItems"
         />
       </div>
@@ -127,6 +128,9 @@ import { loadWeatherWidget } from 'src/utils/weather-widget.mjs'
 import { findCamera } from 'src/utils/camera-navigation.mjs'
 import { copyText } from 'src/utils/clipboard.mjs'
 import { isCaparicaPath, cameraAnchorFromHash } from 'src/utils/camera-route.mjs'
+import {
+  WEATHER_SECTION, FLUSH_INTERVAL_MS, createMemberMetrics, deviceCategory, visibleSection, isStreamFailure
+} from 'src/utils/member-metrics.mjs'
 
 const DEEP_LINK_READY_FRAMES = 10
 const POSITION_CORRECTION_MS = 5000
@@ -141,6 +145,7 @@ export default {
     WebcamSidebar
   },
   inject: {
+    account: { default: null },
     cameraLayout: { default: () => ({ clearance: 0, height: 0 }) }
   },
   methods: {
@@ -158,6 +163,7 @@ export default {
         this.webcams = cameras
         this.webcamsLoaded = true
         this.resumePendingDeepLink()
+        if (this._metrics) this.$nextTick(this.scheduleMetricsUpdate)
       } catch (error) {
         if (!this.cameraDisposed && this._linksRequest === request) this.linksError = 'Não foi possível carregar as câmaras. Tenta novamente.'
       } finally {
@@ -187,6 +193,7 @@ export default {
       }
     },
     scrollHandler () {
+      this.scheduleMetricsUpdate()
       if (this.cameraDisposed || this.fsComponentIndex >= 0) return
       if (this.navigationTarget >= 0) {
         clearTimeout(this._navigationTimer)
@@ -381,6 +388,7 @@ export default {
     cancelNavigation () {
       clearTimeout(this._navigationTimer)
       this.navigationTarget = -1
+      this.scheduleMetricsUpdate()
     },
     onNavigationEnd () {
       const camera = this.webcams[this.navigationTarget]
@@ -416,6 +424,7 @@ export default {
         this.fsComponentIndex = index
         this.fsCameraIndex = index
         this.selectCamera(index, { play: playback })
+        this.scheduleMetricsUpdate()
       } else if (this.fsComponentIndex === index) {
         this.fsComponentIndex = -1
         this.fsCameraIndex = -1
@@ -428,6 +437,7 @@ export default {
         Promise.resolve(video.restoreSource(camera.src, camera.type, { play: playback })).catch(error => {
           if (!this.cameraDisposed && session === this.fsSession && error.code !== 'SOURCE_CHANGE_CANCELLED') {
             this.cameraSwitchError = 'Não foi possível restaurar esta câmara.'
+            if (isStreamFailure(error)) this.recordStreamError(camera.anchor)
           }
         }).then(() => {
           if (this.cameraDisposed || session !== this.fsSession || !this.fsRestoring) return
@@ -438,6 +448,7 @@ export default {
           this.adPopupPending = false
           this.showAdDialog = true
         }
+        this.scheduleMetricsUpdate()
       }
     },
     navigateCamera (index, step) {
@@ -468,11 +479,13 @@ export default {
             if (session !== this.fsSession || this.cameraDisposed) break
             this.fsCameraIndex = target
             this.cameraSwitchError = ''
+            this.scheduleMetricsUpdate()
           } catch (error) {
             if (session !== this.fsSession || this.cameraDisposed) break
             // The player rolls back transactionally; the committed identity
             // stays on the previous feed. Drop queued retries after a failure.
             this.fsQueue = []
+            if (isStreamFailure(error)) this.recordStreamError(camera.anchor)
             if (error.code !== 'SOURCE_CHANGE_CANCELLED') this.cameraSwitchError = 'Não foi possível mudar de câmara. A câmara anterior foi restaurada.'
           }
         }
@@ -515,6 +528,112 @@ export default {
         this.weatherWidgetError = true
       }
     },
+    // Usage metrics only read the page: they never scroll or change playback.
+    startMetrics () {
+      const member = this.account && this.account.member
+      if (!member) return
+      this._metrics = createMemberMetrics({
+        send: (events, options) => authClient().rpc('record_member_event', { p_events: events }, { ...options, userId: member.id }),
+        device: deviceCategory(navigator),
+        now: () => window.performance.now(),
+        visible: document.visibilityState !== 'hidden'
+      })
+      this._metrics.pageView()
+      this._metrics.flush()
+      this._metricsTimer = setInterval(() => {
+        this.updateMetricsSection()
+        this._metrics.flush()
+      }, FLUSH_INTERVAL_MS)
+      document.addEventListener('visibilitychange', this.onVisibilityChange)
+      window.addEventListener('pagehide', this.onPageHide)
+      window.addEventListener('pageshow', this.onVisibilityChange)
+      window.addEventListener('resize', this.scheduleMetricsUpdate)
+      if (typeof ResizeObserver !== 'undefined' && this.$el) {
+        this._metricsObserver = new ResizeObserver(this.scheduleMetricsUpdate)
+        this._metricsObserver.observe(this.$el)
+      }
+      this.scheduleMetricsUpdate()
+    },
+    stopMetrics () {
+      const metrics = this._metrics
+      if (!metrics) return
+      metrics.setVisible(false)
+      metrics.flush({ keepalive: true })
+      this._metrics = null
+      clearInterval(this._metricsTimer)
+      if (this._metricsFrame) window.cancelAnimationFrame(this._metricsFrame)
+      this._metricsFrame = null
+      if (this._metricsObserver) this._metricsObserver.disconnect()
+      document.removeEventListener('visibilitychange', this.onVisibilityChange)
+      window.removeEventListener('pagehide', this.onPageHide)
+      window.removeEventListener('pageshow', this.onVisibilityChange)
+      window.removeEventListener('resize', this.scheduleMetricsUpdate)
+    },
+    onPageHide () {
+      if (!this._metrics) return
+      this._metrics.setVisible(false)
+      this._metrics.flush({ keepalive: true })
+    },
+    onVisibilityChange () {
+      if (!this._metrics) return
+      if (document.visibilityState === 'hidden') return this.onPageHide()
+      this._metrics.setVisible(true)
+      this.scheduleMetricsUpdate()
+    },
+    // Waits for the next frame, when scroll and layout changes have settled.
+    scheduleMetricsUpdate () {
+      if (!this._metrics || this._metricsFrame) return
+      this._metricsFrame = window.requestAnimationFrame(() => {
+        this._metricsFrame = null
+        this.updateMetricsSection()
+      })
+    },
+    updateMetricsSection () {
+      // Nothing is met in a hidden tab, and sections passed on the way to a
+      // chosen camera are not visits.
+      if (!this._metrics || document.visibilityState === 'hidden' || (this.fsComponentIndex < 0 && this.navigationTarget >= 0)) return
+      let key = null
+      let index = this.fsComponentIndex
+      if (index >= 0) {
+        // Fullscreen shows the committed feed, whatever the card underneath is.
+        const camera = this.webcams[this.fsCameraIndex]
+        key = camera ? camera.anchor : null
+      } else {
+        key = this.sectionOnScreen()
+        index = this.webcams.findIndex(camera => camera.anchor === key)
+      }
+      this._metrics.setSection(key)
+      const video = index >= 0 && this.videoAt(index)
+      if (video && video.streamFailed) this.recordStreamError(key)
+    },
+    sectionOnScreen () {
+      const targets = []
+      const add = (key, element) => {
+        if (element) targets.push({ key, rect: element.getBoundingClientRect() })
+      }
+      add(WEATHER_SECTION, this.$el && this.$el.querySelector('.weather-widget'))
+      for (const camera of this.webcams) add(camera.anchor, document.getElementById(camera.anchor))
+      const selected = this.webcams[this.activeCameraIndex]
+      return visibleSection(targets, {
+        top: this.cameraLayout.clearance,
+        bottom: window.innerHeight,
+        selected: selected ? selected.anchor : null,
+        current: this._metrics.section
+      })
+    },
+    // A failure counts when the member meets it: on the camera on screen, or
+    // one they asked to play. Cameras loading out of sight wait until then.
+    onStreamError ({ index, userInitiated }) {
+      if (!this._metrics) return
+      const camera = this.displayedCamera(index)
+      if (!camera) return
+      if (userInitiated || (document.visibilityState !== 'hidden' && camera.anchor === this._metrics.section)) {
+        this.recordStreamError(camera.anchor)
+      }
+    },
+    recordStreamError (anchor) {
+      if (this._metrics && this._metrics.streamError(anchor)) this._metrics.flush()
+    },
     openAdPopup () {
       this._adTimer = null
       if (this.cameraDisposed) return
@@ -540,8 +659,10 @@ export default {
     window.addEventListener('touchstart', this.onNavigationInput, { passive: true })
     window.addEventListener('keydown', this.onNavigationInput)
     if (this.realEstateAdPopup) this._adTimer = setTimeout(this.openAdPopup, AD_POPUP_DELAY_MS)
+    this.startMetrics()
   },
   beforeDestroy () {
+    this.stopMetrics()
     this.cameraDisposed = true
     clearTimeout(this._adTimer)
     if (this._linksRequest) this._linksRequest.abort()

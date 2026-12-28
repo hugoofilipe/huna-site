@@ -123,6 +123,7 @@ export default {
       player: null,
       showDialog: false,
       showCaptureLimit: false,
+      streamFailed: false,
       copiedUrl: ''
     }
   },
@@ -130,6 +131,15 @@ export default {
     // this.player = videojs(this.$refs.videoPlayer, this.options, () => {
     //   this.player.log('onPlayerReady', this)
     // })
+    // The only failure the YouTube wrapper exposes: its video lookup failed and
+    // it shows "Video unavailable". Errors inside the iframe stay inside it.
+    const video = this.$refs && this.$refs.lazyVideo
+    if (video) {
+      this.$watch(() => video.fetchingInfo === false && video.isVideoFound === false, failed => {
+        this.streamFailed = failed
+        if (failed) this.$emit('stream-error')
+      }, { immediate: true })
+    }
   },
   beforeDestroy () {
     if (this.player) {
