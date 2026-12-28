@@ -178,3 +178,19 @@ test('the camera list request carries the user token and the publishable key', a
     headers: { apikey: KEY, Authorization: 'Bearer user-token' }
   })
 })
+
+test('a call bound to a member is refused under anyone else, and can outlive the page', async () => {
+  const storage = memoryStorage()
+  storage.setItem(SESSION_KEY, JSON.stringify({ ...tokens(), expires_at: NOW / 1000 + 3600 }))
+  const inits = []
+  const auth = createAuthClient({
+    url: URL_, key: KEY, storage, crypto: webcrypto, now: () => NOW,
+    fetch: async (url, init) => { inits.push(init); return { ok: true, status: 204, text: async () => '' } }
+  })
+  await assert.rejects(auth.rpc('record_member_event', {}, { userId: 'other' }), { code: 'session_changed' })
+  assert.equal(inits.length, 0)
+  await auth.rpc('record_member_event', {}, { userId: 'u1', keepalive: true })
+  await auth.rpc('record_member_event', {})
+  assert.equal(inits[0].keepalive, true)
+  assert.equal('keepalive' in inits[1], false)
+})

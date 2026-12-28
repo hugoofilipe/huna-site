@@ -35,6 +35,23 @@
       podem consultá-las e, enquanto o pedido estiver pendente, pode vê-las e alterá-las no site.
     </p>
 
+    <h2>Utilização da página das câmaras</h2>
+    <p>
+      Enquanto membro ativo, registamos, associado à sua conta, como usa a página das câmaras
+      (/caparica): as visitas à página; as secções de câmaras e de previsão que abre e quanto
+      tempo estão visíveis no ecrã; as falhas de transmissão que o site consegue detetar; e o tipo
+      geral de dispositivo (telemóvel, tablet ou computador). Não guardamos o endereço das
+      transmissões nem a identificação completa do navegador, e não registamos a área de membros
+      (/membros).
+    </p>
+    <p>
+      Usamos estes dados para operar e melhorar o serviço, no interesse legítimo da Huna. São
+      conservados durante 12 meses, num período contínuo, e depois apagados. Se a conta for
+      eliminada, são apagados com ela. Só os administradores ativos os podem consultar, incluindo
+      os números de cada membro; os restantes membros não têm acesso, nem aos seus próprios, no
+      site.
+    </p>
+
     <h2>Contactos, cookies e serviços externos</h2>
     <p>
       Se usar o formulário de contacto, tratamos os dados que indicar, como o nome, o telefone,

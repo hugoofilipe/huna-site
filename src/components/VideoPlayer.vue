@@ -201,9 +201,24 @@ export default {
         if (!this._destroying && this.player === player) {
           this.isPlaying = !player.paused()
           if (userInitiated) this.playbackError = 'Não foi possível reproduzir esta câmara. Tenta novamente.'
+          if (userInitiated && e && e.name === 'NotSupportedError') this.reportStreamError(true)
           console.warn('Playback failed', e)
         }
       }
+    },
+    // streamFailed stays set, so a failure that happened off screen can be
+    // noticed when the member gets to the camera.
+    reportStreamError (userInitiated = false) {
+      this.streamFailed = true
+      this.$emit('stream-error', { userInitiated })
+    },
+    onPlayerError () {
+      // A source change reports its own outcome, for the camera it attempted.
+      if (this._destroying || this.sourceChanging) return
+      const error = this.player && this.player.error && this.player.error()
+      // MEDIA_ERR_ABORTED: the load was cancelled.
+      if (error && error.code === 1) return
+      this.reportStreamError()
     },
     pause () {
       if (!this.player) return
@@ -231,6 +246,7 @@ export default {
     },
     setPlayerSrc (src, { play = false, type = this.type } = {}) {
       if (!this.player) return
+      this.streamFailed = false
       try {
         this.player.src({ src, type })
         this.player.load()
@@ -278,6 +294,7 @@ export default {
       this._sourceGeneration = generation
       const source = { src: this.toProxy(newSrc), type: newType || this.type }
       this.sourceChanging = true
+      this.streamFailed = false
       this._sourcePlayIntent = intendedPlay
       this._rollbackPlayIntent = previous.play
       return new Promise((resolve, reject) => {
@@ -437,6 +454,7 @@ export default {
       proxiedSrc: '',
       isFullscreen: false,
       sourceChanging: false,
+      streamFailed: false,
       isPlaying: false
     }
   },
@@ -460,6 +478,8 @@ export default {
     this.player.on('play', () => { this.isPlaying = true })
     this.player.on('pause', () => { this.isPlaying = false })
     this.player.on('ended', () => { this.isPlaying = false })
+    this.player.on('error', () => this.onPlayerError())
+    this.player.on('playing', () => { this.streamFailed = false })
     this._onDoubleClick = (event) => {
       event.stopImmediatePropagation()
       event.preventDefault()

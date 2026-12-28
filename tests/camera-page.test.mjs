@@ -2,9 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { findCamera } from '../src/utils/camera-navigation.mjs'
 import { isCaparicaPath, cameraAnchorFromHash } from '../src/utils/camera-route.mjs'
+import * as memberMetrics from '../src/utils/member-metrics.mjs'
 import { loadComponent } from './helpers/load-component.mjs'
 
-function fixture ({ queued = false, types = [], adPopup = false } = {}) {
+function fixture ({ queued = false, types = [], adPopup = false, globals = {} } = {}) {
   const cameras = [0, 1, 2, 3, 4].slice(0, Math.max(3, types.length)).map(index => ({
     anchor: 'camera-' + index, title: 'Camera ' + index, src: 'feed-' + index, type: types[index] || 'application/x-mpegURL'
   }))
@@ -36,11 +37,13 @@ function fixture ({ queued = false, types = [], adPopup = false } = {}) {
     disconnect () { this.disconnected = true }
   }
   const options = loadComponent('src/pages/Cam4.vue', {
+    ...memberMetrics,
     WebcamItem: {}, WebcamSidebar: {}, AbortController, features: { realEstateAdPopup: adPopup },
     loadCameraLinks: (url, options) => new Promise((resolve, reject) => requests.push({ url, options, resolve: response => resolve(response.data), reject })),
     findCamera, loadWeatherWidget: async () => {}, copyText: async () => {}, isCaparicaPath, cameraAnchorFromHash,
     document, window, ResizeObserver, navigator, URL: { createObjectURL: () => 'blob:frame', revokeObjectURL () {} },
-    setTimeout: (fn, delay) => { const id = {}; timers.set(id, fn); timerDelays.set(id, delay); return id }, clearTimeout: id => timers.delete(id)
+    setTimeout: (fn, delay) => { const id = {}; timers.set(id, fn); timerDelays.set(id, delay); return id }, clearTimeout: id => timers.delete(id),
+    ...globals
   })
   const videos = cameras.map(camera => ({
     source: camera.src, intent: false, playCalls: 0, pauseCalls: 0, cancelCalls: 0, restores: [],
@@ -76,7 +79,7 @@ function fixture ({ queued = false, types = [], adPopup = false } = {}) {
   }
   const settle = () => new Promise(resolve => setImmediate(resolve))
   return {
-    page, videos, cameras, timers, timerDelays, rects, scrolls, downloads, options, window, navigator, frames, ticks, watchers, observers, requests,
+    page, videos, cameras, document, timers, timerDelays, rects, scrolls, downloads, options, window, navigator, frames, ticks, watchers, observers, requests,
     flushTicks, flushFrames, setHeaderHeight, navigate, loading, settle
   }
 }
@@ -813,4 +816,214 @@ test('the page mounts the popup only behind its switch, using the shared feature
   assert.match(source, /<ad-dialog v-if="realEstateAdPopup" v-model="showAdDialog" :mobile="mobile" \/>/)
   assert.match(source, /import \{ features \} from 'src\/config\/features\.mjs'/)
   assert.match(source, /realEstateAdPopup: features\.realEstateAdPopup === true/)
+})
+
+// A mounted page of an active member, with a controllable clock and screen.
+function tracked ({ types = [HLS, HLS, 'previsoes'], weather = true, send, member = { id: 'm1' }, hidden = false } = {}) {
+  const sent = []
+  const clock = { time: 0 }
+  const listeners = { window: new Map(), document: new Map() }
+  const intervals = new Map()
+  const context = fixture({
+    types,
+    globals: {
+      authClient: () => ({ rpc: async (name, args, options) => { sent.push({ name, events: args.p_events, options }); if (send) await send() } }),
+      navigator: { userAgent: 'iPhone Mobile' },
+      setInterval: fn => { const id = {}; intervals.set(id, fn); return id },
+      clearInterval: id => intervals.delete(id)
+    }
+  })
+  const { page, options, document, window, rects, flushFrames } = context
+  window.performance = { now: () => clock.time }
+  for (const [name, target] of [['window', window], ['document', document]]) {
+    target.addEventListener = (event, fn) => listeners[name].set(event, fn)
+    target.removeEventListener = event => listeners[name].delete(event)
+  }
+  document.visibilityState = hidden ? 'hidden' : 'visible'
+  const weatherRect = { top: -900, bottom: -400 }
+  page.$el = { querySelector: selector => weather && selector === '.weather-widget' ? { getBoundingClientRect: () => weatherRect } : null }
+  page.account = { member }
+  // One section on screen at a time; null shows the weather block.
+  const show = index => {
+    rects.forEach((rect, i) => Object.assign(rect, i === index ? { top: 100, bottom: 350 } : { top: 900, bottom: 1150 }))
+    Object.assign(weatherRect, index === null ? { top: 80, bottom: 480 } : { top: -900, bottom: -400 })
+    page.scrollHandler()
+    flushFrames()
+  }
+  const wait = seconds => { clock.time += seconds * 1000 }
+  const events = () => sent.flatMap(call => call.events).map(event => [event.kind, event.section, event.duration_ms].filter(Boolean).join(' '))
+  const tick = () => { for (const fn of intervals.values()) fn() }
+  const setVisibility = state => { document.visibilityState = state; listeners.document.get('visibilitychange')() }
+  show(0)
+  options.mounted.call(page)
+  flushFrames()
+  return { ...context, sent, listeners, intervals, show, wait, events, tick, setVisibility }
+}
+
+test('entry is one page view, sent at once, even when the cameras never load', async () => {
+  const { page, events, sent, navigate, setVisibility, settle } = tracked()
+  page.webcams = []
+  page.webcamsLoaded = false
+  await settle()
+  assert.deepEqual(events(), ['page_view'])
+  assert.equal(sent[0].name, 'record_member_event')
+  assert.equal(sent[0].options.userId, 'm1', 'never sent under another session')
+  assert.equal(sent[0].events[0].device, 'mobile')
+  navigate('/caparica', '#camera-1')
+  setVisibility('hidden')
+  setVisibility('visible')
+  await settle()
+  assert.deepEqual(events(), ['page_view'])
+})
+
+test('nothing is recorded without a member', () => {
+  const { sent, intervals, listeners, show, page } = tracked({ member: null })
+  show(1)
+  page.onStreamError({ index: 1, userInitiated: true })
+  assert.equal(sent.length, 0)
+  assert.equal(intervals.size, 0)
+  assert.equal(listeners.document.size, 0)
+})
+
+test('the weather block and each forecast card are sections of their own', async () => {
+  const { show, wait, events, tick, settle, videos } = tracked()
+  const playback = videos.map(video => [video.playCalls, video.pauseCalls])
+  for (const index of [null, 2, 1]) {
+    show(index)
+    wait(12)
+  }
+  tick()
+  await settle()
+  assert.deepEqual(events(), [
+    'page_view',
+    'section_open :weather', 'section_time :weather 12000',
+    'section_open camera-2', 'section_time camera-2 12000',
+    'section_open camera-1', 'section_time camera-1 12000'
+  ])
+  assert.equal(videos[0].playCalls, playback[0][0], 'measuring never plays a camera')
+})
+
+test('hide, page exit and teardown flush with keepalive and count once', async () => {
+  const { page, options, sent, events, wait, setVisibility, listeners, intervals, settle } = tracked()
+  wait(12)
+  setVisibility('hidden')
+  listeners.window.get('pagehide')()
+  wait(60)
+  options.beforeDestroy.call(page)
+  await settle()
+  assert.deepEqual(events(), ['page_view', 'section_open camera-0', 'section_time camera-0 12000'])
+  assert.equal(sent.at(-1).options.keepalive, true)
+  assert.equal(intervals.size, 0)
+  assert.equal(listeners.document.size, 0)
+  assert.equal(listeners.window.has('pagehide'), false)
+})
+
+test('a tab hidden before ten seconds starts again on return', async () => {
+  const { wait, events, tick, setVisibility, settle } = tracked()
+  wait(8)
+  setVisibility('hidden')
+  wait(8)
+  setVisibility('visible')
+  wait(8)
+  tick()
+  await settle()
+  assert.deepEqual(events(), ['page_view'])
+})
+
+test('reporting failures block neither navigation nor playback', async () => {
+  const { page, videos, show, wait, tick, settle } = tracked({ send: async () => { throw Object.assign(new Error('network_error'), { code: 'network_error' }) } })
+  wait(12)
+  tick()
+  show(1)
+  await settle()
+  page.goToCamera('camera-1')
+  assert.equal(videos[1].intent, true)
+})
+
+test('sections passed on the way to a chosen camera are not visits', () => {
+  const { page, rects, flushFrames } = tracked()
+  page.goToCamera('camera-1')
+  Object.assign(rects[0], { top: 900, bottom: 1150 })
+  Object.assign(rects[2], { top: 100, bottom: 350 })
+  page.scrollHandler()
+  flushFrames()
+  assert.equal(page._metrics.section, 'camera-0')
+  Object.assign(rects[2], { top: 900, bottom: 1150 })
+  Object.assign(rects[1], { top: 100, bottom: 350 })
+  page.cancelNavigation()
+  flushFrames()
+  assert.equal(page._metrics.section, 'camera-1')
+})
+
+test('fullscreen time follows the feed shown, only after a successful switch', async () => {
+  const { page, videos, wait, events, tick, flushFrames, settle } = tracked({ types: [HLS, HLS, HLS] })
+  let finish
+  videos[0].changeCameraSource = () => new Promise(resolve => { finish = resolve })
+  page.onFullscreenChange({ index: 0, isFullscreen: true })
+  page.fsQueue.push(1)
+  const switching = page.processFullscreenQueue()
+  wait(11)
+  flushFrames()
+  assert.equal(page._metrics.section, 'camera-0', 'still on the old feed while loading')
+  finish()
+  await switching
+  flushFrames()
+  assert.equal(page._metrics.section, 'camera-1')
+  wait(11)
+  tick()
+  await settle()
+  assert.deepEqual(events(), ['page_view', 'section_open camera-0', 'section_time camera-0 11000', 'section_open camera-1', 'section_time camera-1 11000'])
+})
+
+test('a failed switch is an error of the attempted camera, without opening it', async () => {
+  for (const [code, expected] of [['SOURCE_LOAD_ERROR', true], ['SOURCE_CHANGE_TIMEOUT', true], ['SOURCE_CHANGE_CANCELLED', false]]) {
+    const { page, videos, events, flushFrames, settle } = tracked({ types: [HLS, HLS, HLS] })
+    videos[0].changeCameraSource = async () => { throw Object.assign(new Error(code), { code }) }
+    page.onFullscreenChange({ index: 0, isFullscreen: true })
+    page.fsQueue.push(1)
+    await page.processFullscreenQueue()
+    flushFrames()
+    await settle()
+    assert.deepEqual(events(), expected ? ['page_view', 'stream_error camera-1'] : ['page_view'], code)
+    assert.equal(page._metrics.section, 'camera-0')
+  }
+})
+
+test('a failure counts when met: on screen, on reaching the camera, or on asking to play it', async () => {
+  const { page, videos, events, show, settle } = tracked({ types: [HLS, HLS, HLS] })
+  // Camera 1 fails while out of sight.
+  videos[1].streamFailed = true
+  page.onStreamError({ index: 1, userInitiated: false })
+  await settle()
+  assert.deepEqual(events(), ['page_view'])
+  show(1)
+  show(0)
+  show(1)
+  page.onStreamError({ index: 1, userInitiated: false })
+  await settle()
+  assert.deepEqual(events(), ['page_view', 'stream_error camera-1'], 'at once, and only once')
+  page.onStreamError({ index: 2, userInitiated: true })
+  await settle()
+  assert.deepEqual(events(), ['page_view', 'stream_error camera-1', 'stream_error camera-2'])
+})
+
+test('a failure in a hidden tab counts only once the member sees it', async () => {
+  const { page, videos, events, tick, setVisibility, flushFrames, settle } = tracked({ hidden: true })
+  videos[0].streamFailed = true
+  page.onStreamError({ index: 0, userInitiated: false })
+  tick()
+  await settle()
+  assert.deepEqual(events(), ['page_view'])
+  setVisibility('visible')
+  flushFrames()
+  await settle()
+  assert.deepEqual(events(), ['page_view', 'stream_error camera-0'])
+})
+
+test('the page forwards player failures from each camera card', async () => {
+  const { readFileSync } = await import('node:fs')
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  assert.match(read('src/pages/Cam4.vue'), /@stream-error="onStreamError"/)
+  assert.equal(read('src/components/WebcamItem.vue').match(/@stream-error="\$emit\('stream-error'/g).length, 2)
+  for (const player of ['VideoPlayer', 'VideoYoutube']) assert.doesNotMatch(read('src/components/' + player + '.vue'), /record_member_event|member-metrics/)
 })

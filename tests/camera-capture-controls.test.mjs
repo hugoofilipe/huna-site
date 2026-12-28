@@ -62,3 +62,26 @@ test('YouTube camera menu retains playback and route-aware sharing, but capture 
   assert.equal(menu.find(node => node.attrsMap?.role === 'alertdialog').attrsMap['aria-describedby'], 'youtube-capture-message')
   assert.equal(options.props.cameraControls.default, false, 'legacy consumers are unchanged')
 })
+
+test('YouTube reports only the failure its wrapper exposes: an unavailable video', () => {
+  const options = loadComponent('src/components/VideoYoutube.vue', { LazyYoutube: {}, socialSharing: {} })
+  const lazy = { fetchingInfo: true, isVideoFound: false }
+  const emitted = []
+  let getter, callback
+  const component = {
+    ...options.data(),
+    $refs: { lazyVideo: lazy },
+    $watch: (get, call) => { getter = get; callback = call; call(get()) },
+    $emit: name => emitted.push(name)
+  }
+  options.mounted.call(component)
+  assert.equal(emitted.length, 0, 'still looking the video up')
+  lazy.fetchingInfo = false
+  lazy.isVideoFound = true
+  callback(getter())
+  assert.equal(emitted.length, 0)
+  lazy.isVideoFound = false
+  callback(getter())
+  assert.deepEqual(emitted, ['stream-error'])
+  assert.equal(component.streamFailed, true)
+})

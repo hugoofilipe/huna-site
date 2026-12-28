@@ -3,6 +3,8 @@
 // so this covers only what the app uses: email codes, Google with PKCE,
 // session refresh and calls to the database and server functions.
 
+import { sessionUserId } from './camera-access.mjs'
+
 export const SESSION_KEY = 'huna-auth-session'
 export const VERIFIER_KEY = 'huna-auth-pkce-verifier'
 const REFRESH_MARGIN_SECONDS = 60
@@ -42,13 +44,14 @@ export function createAuthClient ({ url, key, fetch: fetchImpl, storage, crypto:
   const configured = !!(baseUrl && key)
   let refreshing = null
 
-  async function request (path, { method = 'GET', body, token, headers = {} } = {}) {
+  async function request (path, { method = 'GET', body, token, headers = {}, keepalive = false } = {}) {
     if (!configured) throw new AuthError('not_configured', { code: 'not_configured' })
     let response
     try {
       response = await fetchImpl(baseUrl + path, {
         method,
         cache: 'no-store',
+        ...(keepalive ? { keepalive } : {}),
         headers: {
           apikey: key,
           ...(token ? { Authorization: 'Bearer ' + token } : {}),
@@ -118,9 +121,12 @@ export function createAuthClient ({ url, key, fetch: fetchImpl, storage, crypto:
     }
   }
 
-  async function authorizedToken () {
+  // With userId, refuses to act for anyone else: another member may have
+  // signed in since the caller's data was collected.
+  async function authorizedToken (userId) {
     const session = await getSession()
     if (!session) throw new AuthError('not_signed_in', { code: 'not_signed_in', status: 401 })
+    if (userId && sessionUserId(session) !== userId) throw new AuthError('session_changed', { code: 'session_changed' })
     return session.access_token
   }
 
@@ -183,9 +189,10 @@ export function createAuthClient ({ url, key, fetch: fetchImpl, storage, crypto:
       }
     },
 
-    async rpc (name, args = {}) {
-      const token = await authorizedToken()
-      return request('/rest/v1/rpc/' + encodeURIComponent(name), { method: 'POST', body: args, token })
+    // keepalive lets a call made while the page closes still arrive.
+    async rpc (name, args = {}, { userId, keepalive } = {}) {
+      const token = await authorizedToken(userId)
+      return request('/rest/v1/rpc/' + encodeURIComponent(name), { method: 'POST', body: args, token, keepalive })
     },
 
     // Server functions in supabase/functions.

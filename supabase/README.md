@@ -9,6 +9,7 @@ This directory contains the reproducible local Supabase setup and the database m
 - `migrations/20261221000000_camera_members.sql`: members, invitations, RLS policies and membership RPC functions.
 - `migrations/20261221000100_cameras.sql`: protected, ordered camera catalog and its initial seed data.
 - `migrations/20261227000000_member_details.sql`: a pending person's optional answers, information requests, and deletion of the answers on refusal.
+- `migrations/20261228000000_member_events.sql`: active members' use of `/caparica`, the admin report functions and the nightly cleanup. Needs `pg_cron`: see [Usage metrics](#usage-metrics).
 - `functions/request-member-info/`: emails a pending person asking for more details. `helpers.mjs` is plain JavaScript, covered by `npm test`.
 - `functions/.env.example`: local function settings, pointing to Mailpit.
 
@@ -41,11 +42,35 @@ If the development script started Supabase, stopping the script stops Supabase w
 ## Security model
 
 - `members`, `member_invitations` and `member_details` use RLS; users read only the rows allowed by their member/admin role.
+- `member_events` has RLS with no policies and no table privileges: browsers cannot read or write it. Active members add their own events with `record_member_event`; only active admins read, through `member_activity_summary` and `member_stats`.
 - Registration, invitation creation/cancellation, member details, approval and revocation use security-definer RPC functions. Clients do not receive general table-write privileges.
 - `cameras` is readable only by active members. The app queries enabled rows; admins can also read hidden rows.
 - `request-member-info` has no privileges of its own: it calls the database with the caller's token, and the database decides. It does not use a `service_role` key. Keep `verify_jwt` on for it.
 - The frontend publishable/anon key is public by design. Never put a `service_role` key or personal access token in `src/config/auth.mjs`, this directory, documentation or logs.
 - Public camera-provider URLs are not secrets created by this backend. Catalog authorization does not make a copied provider URL private.
+
+## Usage metrics
+
+The camera page records page views, time on each camera or forecast section (from 10 continuous visible seconds) and stream failures. `src/utils/member-metrics.mjs` holds the counting rules; `record_member_event` validates each batch and accepts at most 300 events a minute per member. No stream addresses or user agents are stored, only a coarse device category.
+
+Every report ignores events older than 12 months. The `pg_cron` job `purge-member-events` also deletes them every night at 03:17 UTC, with or without visitors.
+
+**Before applying the migration to a hosted project**, check in the SQL Editor that the extension is offered:
+
+```sql
+select name from pg_available_extensions where name = 'pg_cron';
+```
+
+The migration enables it and creates the job. If the query returns nothing, do not apply the migration as it is: remove its last two statements and run `select public.purge_member_events();` daily from another scheduler with database access, then describe that scheduler here.
+
+After applying it, and now and then, check the job:
+
+```sql
+select jobname, schedule, active from cron.job where jobname = 'purge-member-events';
+select status, start_time from cron.job_run_details order by start_time desc limit 5;
+```
+
+A paused Free project runs no jobs; the reports still apply the 12-month limit, and the next run after restoring it deletes the backlog.
 
 ## Hosted operations
 
