@@ -22,8 +22,9 @@ flowchart LR
   CF --> Static[cPanel static document root]
   Static --> Browser
   Browser -->|Auth: Google PKCE and email OTP| Auth[Supabase Auth]
-  Browser -->|Bearer token: members, invitations, cameras| REST[Supabase PostgREST]
+  Browser -->|Bearer token: members, invitations, cameras, usage events| REST[Supabase PostgREST]
   REST --> DB[(Postgres + RLS + RPC functions)]
+  Cron[pg_cron, nightly] -->|Delete usage events over 12 months old| DB
   Browser -->|Admin asks for details| Fn[Supabase function request-member-info]
   Fn -->|Caller's own token| REST
   Fn -->|SMTP 465| Mail[mail.huna.pt]

@@ -107,3 +107,15 @@ ADRs link to these identifiers. Update an ASR when the observable requirement ch
 **Verification.** `tests/member-details.test.mjs` and `tests/members-page.test.mjs` cover the client. Access and deletion are [checked by hand](../camera-sign-in.md#checking-the-database-rules-by-hand). See [correcting or deleting answers](../camera-sign-in.md#correcting-or-deleting-an-approved-members-answers).
 
 **Related.** [ADR-0005](../adr/0005-send-member-emails-from-a-supabase-function.md)
+
+## ASR-11 — Member usage data is limited and admin-only
+
+**Requirement.** Only active members' use of `/caparica` is recorded: page views, time per camera or forecast section, stream failures and a coarse device category. No stream addresses or raw user agents are stored. Only active admins read the figures, members cannot read even their own, and events are kept for a rolling 12 months. The privacy policy describes what is collected. Recording never blocks navigation or playback.
+
+**Why.** The events are linked to a person and show their habits.
+
+**Acceptance.** Browsers cannot read or write `member_events` directly. Signed-out, pending and revoked users cannot record; they and non-admin members get no figures from the report functions. Reports exclude events older than 12 months even before the cleanup job deletes them. Deleting an account deletes its events. A new kind of data or a new use of it updates the privacy policy in the same change.
+
+**Verification.** `tests/member-metrics.test.mjs`, `tests/camera-page.test.mjs` and `tests/members-page.test.mjs` cover the client. The database rules are [checked by hand](../camera-sign-in.md#checking-the-database-rules-by-hand).
+
+**Related.** [ADR-0006](../adr/0006-keep-member-metrics-in-supabase.md), [usage metrics](../../supabase/README.md#usage-metrics)

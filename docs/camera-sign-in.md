@@ -97,6 +97,13 @@ The migration commands act on the **local** database unless you add `--remote` (
 1. `npx supabase link --project-ref <project-ref>`.
 2. `npx supabase migration list --remote` must show every older migration as applied. The first two were run in the SQL Editor and added to this history on 28 December 2026. For another project set up by hand, confirm that its database matches the files, then mark them with `npx supabase migration repair <version> --status applied --remote`.
 3. `npx supabase db push --dry-run --remote` must list only new migrations. Then run `npx supabase db push --remote`.
+
+   `supabase login` and `link` need an interactive terminal. Without one, a migration can be run once in the SQL Editor and then recorded in the history, as `20261228000000_member_events.sql` was on 29 December 2026:
+
+   ```sql
+   insert into supabase_migrations.schema_migrations (version, name)
+   values ('20261228000000', 'member_events');
+   ```
 4. Set any missing function secret with `npx supabase secrets set`. Avoid typing the password into the command line, where it stays in the shell history.
 5. `npx supabase functions deploy request-member-info`. Keep `verify_jwt` on (the default).
 6. Publish the site as described in the [README](../README.md#build-and-publish), then send a test request to a pending test account.
@@ -131,6 +138,14 @@ Changes show on the next page load. An already open page keeps its list until it
 4. With Mailpit stopped (`docker stop supabase_inbucket_huna-site`), the send fails, no request date appears, and it can be tried again after 2 minutes. Start it again with `docker start`.
 5. Answers can be saved only while pending. A missing required answer, an unknown option, "Outro" without text, or text over the limit is refused.
 6. **Recusar** on a pending request deletes the answers. **Remover acesso** on an active member keeps them.
+
+After changing the usage metrics, also check these with anonymous, pending, revoked, active and admin callers:
+
+1. Only active members and admins can record. Nobody, admins included, can select, insert, update or delete `member_events` directly.
+2. Only an active admin gets figures from `member_activity_summary` and `member_stats`; a member gets none, not even their own.
+3. A batch with one invalid event stores nothing. Over 300 events a minute for one member are refused, also when sent at once.
+4. Events older than 12 months are in no report, and `purge_member_events` deletes them. The `purge-member-events` job is active.
+5. Days and hours follow Lisbon time, and deleting an account deletes its events.
 
 ## Notes
 
