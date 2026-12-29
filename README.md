@@ -69,8 +69,8 @@ The first local account can be made admin using the SQL in [camera sign-in](docs
 | `/portfolio` | Public | Portfolio. |
 | `/politica-de-privacidade` | Public | Privacy policy. |
 | `/termos-de-utilizacao` | Public | Terms of use. |
-| `/caparica` | Active members | Camera playback, forecasts, capture and sharing. |
-| `/membros` | Active members | Invitations; member administration for admins. |
+| `/caparica` | Active members | Camera playback, forecasts, capture and sharing. Visits, section time and stream failures are [recorded](supabase/README.md#usage-metrics). |
+| `/membros` | Active members | Invitations; member administration and usage statistics for admins. |
 | `/cam`, `/login` | Public redirect | Legacy links redirect to `/caparica`. |
 
 The camera page accepts `#camera-anchor` deep links and invitation links such as `/caparica?convite=…`. The access gate preserves the intended camera across sign-in and removes auth/invitation parameters from the visible URL after processing them.
@@ -124,9 +124,10 @@ Optional browser tests require Playwright/Chromium and a running preview. `PLAYW
 1. Run the tests and a local build.
 2. Update `package.json` `version` for a release. The footer reads this value directly.
 3. Commit the source changes and tag the release when using the project's tagged-release workflow.
-4. Run `npm run build`. This builds `dist/pwa`, replaces the generated files on a clone of `deploy_dev`, commits them as `Deploy PWA build`, and pushes the branch.
-5. In cPanel **Git Version Control**, pull `deploy_dev` into the repository serving the desired document root. Verify `2021.huna.pt` first when using the preview workflow, then publish/pull the root path.
-6. Verify the live HTML references the new hashed assets. Fetch them from the public hostname without a cache-busting query and check their content types and contents, then test the affected routes in a fresh browser. See [the release cache checks](docs/adr/0001-deploy-a-static-pwa-through-cpanel.md#release-cache-checks) if the main site and preview behave differently.
+4. If the release adds a file to `supabase/migrations/`, apply it to the hosted project first: see [deploying](docs/camera-sign-in.md#deploying).
+5. Run `npm run build`. This builds `dist/pwa`, replaces the generated files on a clone of `deploy_dev`, commits them as `Deploy PWA build`, and pushes the branch.
+6. In cPanel **Git Version Control**, pull `deploy_dev` into the repository serving the desired document root. Verify `2021.huna.pt` first when using the preview workflow, then publish/pull the root path.
+7. Verify the live HTML references the new hashed assets. Fetch them from the public hostname without a cache-busting query and check their content types and contents, then test the affected routes in a fresh browser. See [the release cache checks](docs/adr/0001-deploy-a-static-pwa-through-cpanel.md#release-cache-checks) if the main site and preview behave differently.
 
 A merge or a push to `deploy_dev` alone does not update the live document root. Do not clear users' storage as an update procedure.
 

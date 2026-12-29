@@ -11,6 +11,7 @@ Architecture decision records (ADRs) capture significant choices, their context 
 | [ADR-0003](0003-use-huna-pt-as-the-canonical-address.md) | Accepted | Use `huna.pt` as the only canonical address. |
 | [ADR-0004](0004-use-a-small-custom-supabase-client.md) | Accepted | Use a small custom Supabase client for the legacy bundler. |
 | [ADR-0005](0005-send-member-emails-from-a-supabase-function.md) | Accepted | Send member emails from a Supabase function, authorized by the database. |
+| [ADR-0006](0006-keep-member-metrics-in-supabase.md) | Accepted | Keep member usage metrics in Supabase, readable only by admins, for 12 months. |
 
 ## When to write an ADR
 

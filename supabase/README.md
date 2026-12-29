@@ -72,6 +72,29 @@ select status, start_time from cron.job_run_details order by start_time desc lim
 
 A paused Free project runs no jobs; the reports still apply the 12-month limit, and the next run after restoring it deletes the backlog.
 
+### A member's request for their data
+
+The privacy policy lets members ask for a copy of their data or for its deletion, and they cannot see usage data on the site. First confirm that the request comes from the account's own email. Then, in the SQL Editor, put that email in the query.
+
+Copy (use **Export** on the result):
+
+```sql
+select e.created_at, e.kind, e.section_key, e.duration_ms, e.device
+from public.member_events e
+join public.members m on m.id = e.member_id
+where m.email = lower('member@example.com')
+order by e.created_at;
+```
+
+Delete, which cannot be undone:
+
+```sql
+delete from public.member_events
+where member_id = (select id from public.members where email = lower('member@example.com'));
+```
+
+Deleting does not stop recording: new events appear if the member keeps using the camera page. Deleting the account also deletes its events.
+
 ## Hosted operations
 
 The hosted project URL and publishable key used by production are in `src/config/auth.mjs`. Authentication URL configuration, Google OAuth, SMTP and email templates require dashboard setup described in [camera sign-in](../docs/camera-sign-in.md).
